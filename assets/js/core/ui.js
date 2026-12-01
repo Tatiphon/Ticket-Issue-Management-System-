@@ -112,6 +112,10 @@ function switchTab(tabId, updateUrl = true) {
       active: ["bg-rose-600", "text-white", "shadow-md", "ring-2", "ring-rose-600/20"],
       inactive: ["bg-white", "text-rose-700", "border", "border-rose-200/70", "hover:bg-rose-50", "shadow-2xs"]
     },
+    myDashboardTab: {
+      active: ["bg-slate-800", "text-white", "shadow-sm"],
+      inactive: ["text-slate-600", "hover:bg-white", "hover:text-slate-900"]
+    },
     myBorrowsTab: {
       active: ["bg-slate-800", "text-white", "shadow-sm"],
       inactive: ["text-slate-600", "hover:bg-white", "hover:text-slate-900"]
@@ -180,6 +184,7 @@ function switchTab(tabId, updateUrl = true) {
     autoFillUserFormsFromDatabase(false);
   }
   if (tabId === "dashboardTab") renderMonthlyDashboard();
+  if (tabId === "myDashboardTab") renderMyDashboard();
   if (tabId === "myTicketsTab") renderMyTicketsList();
   if (tabId === "ticketAdminTab") renderAdminTicketsView();
   if (tabId === "helpdeskReportTab") renderHelpdeskReport();
@@ -231,6 +236,7 @@ function renderAll() {
   filterHistory();
   filterRolesTable();
   renderMonthlyDashboard();
+  renderMyDashboard();
   renderKnowledgeBaseList();
   renderMyTicketsList();
   renderAdminTicketsView();

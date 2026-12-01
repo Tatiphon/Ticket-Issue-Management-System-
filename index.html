@@ -346,6 +346,13 @@
 
             <!-- หมวดหมู่ที่ 2: ติดตามสถานะของฉัน (Personal Tracking - อยู่ใกล้กัน) -->
             <div class="flex items-center gap-1.5 p-1 bg-slate-50 rounded-2xl border border-slate-200/60 shrink-0">
+              <!-- 3. สถิติของฉัน (User Dashboard) -->
+              <button onclick="switchTab('myDashboardTab')" id="tabBtn-myDashboardTab" 
+                      class="user-nav-btn px-4 py-2.5 rounded-xl text-[13px] sm:text-sm font-semibold transition flex items-center gap-2 shrink-0 text-slate-600 hover:bg-white hover:text-slate-900">
+                <span>📊</span>
+                <span>สถิติของฉัน</span>
+              </button>
+
               <!-- 3. ของที่ฉันยืม -->
               <button onclick="switchTab('myBorrowsTab')" id="tabBtn-myBorrowsTab" 
                       class="user-nav-btn px-4 py-2.5 rounded-xl text-[13px] sm:text-sm font-semibold transition flex items-center gap-2 shrink-0 text-slate-600 hover:bg-white hover:text-slate-900">
@@ -373,6 +380,89 @@
                 <span>💡</span>
                 <span>คลังความรู้ (KB)</span>
               </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- TAB: MY DASHBOARD (สถิติสำหรับผู้ใช้งาน - ไม่แสดง SLA) -->
+        <!-- ============================================================== -->
+        <div id="tabContent-myDashboardTab" class="tab-content hidden">
+          <div class="space-y-5">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">สถิติของฉัน (Dashboard)</h2>
+                <p id="myDashScopeHint" class="text-xs text-slate-500">สรุปการยืมอุปกรณ์และการแจ้งซ่อมไอที</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <select id="myDashboardScopeSelect" onchange="renderMyDashboard()" class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-tcc-500 outline-none">
+                  <option value="dept">ของฉันและฝ่าย/แผนก</option>
+                  <option value="mine">เฉพาะของฉัน</option>
+                </select>
+                <label class="text-xs text-slate-600 font-semibold">เลือกปี:</label>
+                <select id="myDashboardYearSelect" onchange="renderMyDashboard()" class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-tcc-500 outline-none"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-semibold text-slate-500">📦 กำลังยืมอยู่</p>
+                <p id="myKpiActiveBorrows" class="text-2xl font-bold text-tcc-700 mt-1">0</p>
+              </div>
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-semibold text-slate-500">⚠️ เกินกำหนดคืน</p>
+                <p id="myKpiOverdue" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+              </div>
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-semibold text-slate-500">🛠️ เคสที่กำลังดำเนินการ</p>
+                <p id="myKpiOpenTickets" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+              </div>
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-semibold text-slate-500">✅ เคสที่แก้ไข/ปิดแล้ว</p>
+                <p id="myKpiResolvedTickets" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4 gap-2 flex-wrap">
+                  <div>
+                    <h3 class="font-bold text-slate-900 text-sm">สถิติการยืมอุปกรณ์รายเดือน</h3>
+                    <p class="text-[11px] text-slate-400">แท่งสีทอง: ยืม (ครั้ง) | แท่งสีเขียว: คืนแล้ว (ครั้ง)</p>
+                  </div>
+                  <span id="myDashBorrowYearBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">0 ครั้ง</span>
+                </div>
+                <div class="w-full overflow-x-auto pb-2">
+                  <div id="myDashBorrowChart" class="min-w-[500px] h-48 flex items-end justify-between gap-2 px-2 border-b border-slate-200"></div>
+                </div>
+              </div>
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4 gap-2 flex-wrap">
+                  <div>
+                    <h3 class="font-bold text-slate-900 text-sm">สถิติแจ้งซ่อมไอทีรายเดือน</h3>
+                    <p class="text-[11px] text-slate-400">แท่งสีแดง: แจ้งซ่อม (เคส) | แท่งสีเขียว: ปิดเคสแล้ว (เคส)</p>
+                  </div>
+                  <span id="myDashTicketYearBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">0 เคส</span>
+                </div>
+                <div class="w-full overflow-x-auto pb-2">
+                  <div id="myDashTicketChart" class="min-w-[500px] h-48 flex items-end justify-between gap-2 px-2 border-b border-slate-200"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="font-bold text-slate-900 text-sm pb-3 border-b border-slate-100 mb-3">📦 ใกล้ครบกำหนดคืน</h3>
+                <div id="myDashDueSoonList" class="space-y-2"></div>
+              </div>
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="font-bold text-slate-900 text-sm pb-3 border-b border-slate-100 mb-3">📬 เคสแจ้งซ่อมล่าสุด</h3>
+                <div id="myDashRecentTickets" class="space-y-2"></div>
+              </div>
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="font-bold text-slate-900 text-sm pb-3 border-b border-slate-100 mb-3">🗂️ เคสแจ้งซ่อมตามหมวดหมู่</h3>
+                <div id="myDashCategoryList" class="space-y-3"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -3251,6 +3341,7 @@
   <script src="assets/js/modules/email.js"></script>
   <script src="assets/js/modules/master-data.js"></script>
   <script src="assets/js/modules/dashboard.js"></script>
+  <script src="assets/js/modules/user-dashboard.js"></script>
   <script src="assets/js/modules/helpdesk.js"></script>
   <script src="assets/js/modules/helpdesk-report.js"></script>
   <script src="assets/js/modules/knowledge-base.js"></script>

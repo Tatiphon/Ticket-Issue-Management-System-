@@ -1,6 +1,7 @@
 const net = require("net");
 const tls = require("tls");
 const dns = require("dns");
+const { getAuthSecret, verifySessionToken, extractBearerToken, applyCorsHeaders } = require("./_auth");
 
 const BLOCKED_EMAILS = new Set(["tatitop07@gmail.com"]);
 const DEFAULT_SENDER_EMAIL = "itsupport@thaichamber.or.th";
@@ -352,10 +353,37 @@ async function diagnoseAppPasswordOwner(pass, mxInfo) {
   return null;
 }
 
+async function loadSmtpPassFromSupabase() {
+  const url = String(
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    ""
+  ).trim().replace(/\/+$/, "");
+  const key = String(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_KEY ||
+    ""
+  ).trim();
+  if (!url || !key) return "";
+  const table = process.env.SUPABASE_TABLE_EMAIL_SETTINGS || "email_settings";
+  try {
+    const resp = await fetch(`${url}/rest/v1/${table}?select=json_value&setting_key=eq.emailConfig&limit=1`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` }
+    });
+    if (!resp.ok) return "";
+    const rows = await resp.json();
+    const raw = rows && rows[0] ? rows[0].json_value : null;
+    const cfg = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return cfg && cfg.smtpPass ? String(cfg.smtpPass).trim() : "";
+  } catch (_) {
+    return "";
+  }
+}
+
 module.exports = async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  applyCorsHeaders(req, res, "POST, OPTIONS");
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
@@ -364,14 +392,42 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ status: "error", sent: false, error: "Method Not Allowed (Use POST)" });
   }
 
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  let body = {};
+  try {
+    body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  } catch (_) {
+    return res.status(400).json({ status: "error", sent: false, error: "Invalid JSON payload" });
+  }
+
+  // Require authenticated session token to prevent open email relay abuse
+  const supabaseKey = String(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_KEY ||
+    ""
+  ).trim();
+  const token = extractBearerToken(req, body);
+  const authPayload = verifySessionToken(token, getAuthSecret(supabaseKey));
+  if (!authPayload) {
+    return res.status(401).json({
+      status: "error",
+      sent: false,
+      code: "UNAUTHORIZED",
+      error: "กรุณาเข้าสู่ระบบก่อนส่งอีเมลแจ้งเตือน"
+    });
+  }
+  const isAdmin = authPayload.role === "admin" || authPayload.role === "superadmin";
+
   const senderEmail = String(body.senderEmail || body.senderAlias || DEFAULT_SENDER_EMAIL)
     .trim()
     .toLowerCase();
   const smtpAuthUser = String(body.smtpAuthUser || body.smtpUser || process.env.SMTP_USER || senderEmail)
     .trim()
     .toLowerCase();
-  const smtpPass = String(body.smtpPass || process.env.SMTP_PASS || "").trim();
+  let smtpPass = String((isAdmin ? body.smtpPass : "") || process.env.SMTP_PASS || "").trim();
+  if (!smtpPass) {
+    smtpPass = await loadSmtpPassFromSupabase();
+  }
   const smtpHost = String(body.smtpHost || process.env.SMTP_HOST || "auto").trim();
   const smtpPort = body.smtpPort || process.env.SMTP_PORT || "";
 

@@ -44,7 +44,7 @@ function normalizeUserRole(u = {}) {
     name: parsed.name,
     dept: stripDepartmentNumberPrefix(rawDept),
     role: String(u.role || "user").trim(),
-    password: String(u.password || "123456").trim(),
+    password: u.password !== undefined ? String(u.password).trim() : "",
     status: String(u.status || "active").trim(),
     remark: String(u.remark || "").trim()
   };
@@ -74,6 +74,16 @@ function getLocalTimestamp(offsetHours = 0) {
 /* Null-safe lowercase: data from Google Sheets may have empty/undefined/numeric cells */
 function safeLower(v) {
   return (v === undefined || v === null) ? "" : String(v).toLowerCase();
+}
+
+function escapeHtml(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
 }
 
 function escapeQuotes(str) {

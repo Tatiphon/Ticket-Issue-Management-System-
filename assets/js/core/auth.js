@@ -246,39 +246,32 @@ function generateRandomPassForInput(inputId) {
   }
 }
 
-function handleGateUserPassLogin() {
+async function handleGateUserPassLogin() {
   const emailOrUser = document.getElementById("gateLoginEmailInput")?.value.trim();
   const password = document.getElementById("gateLoginPasswordInput")?.value;
   if (!emailOrUser) return showNotification("กรุณาระบุบัญชีผู้ใช้งานหรืออีเมล", "warning");
   if (!password) return showNotification("กรุณาระบุรหัสผ่าน", "warning");
-  processUserLogin(emailOrUser, password);
+  await processUserLogin(emailOrUser, password);
 }
 
-function handleModalUserPassLogin() {
+async function handleModalUserPassLogin() {
   const emailOrUser = document.getElementById("manualLoginEmailInput")?.value.trim();
   const password = document.getElementById("manualLoginPasswordInput")?.value;
   if (!emailOrUser) return showNotification("กรุณาระบุบัญชีผู้ใช้งานหรืออีเมล", "warning");
   if (!password) return showNotification("กรุณาระบุรหัสผ่าน", "warning");
-  processUserLogin(emailOrUser, password);
+  await processUserLogin(emailOrUser, password);
 }
 
-function processUserLogin(emailOrUser, password) {
-  const user = findMatchedUserInDatabase(emailOrUser);
+async function processUserLogin(emailOrUser, password) {
+  const res = await callAPI("login", { emailOrUser, password }, true);
 
-  if (!user) {
-    showNotification("⛔ ไม่พบบัญชีผู้ใช้งานในระบบ (กรุณาให้ผู้ดูแลระบบ Super Admin เพิ่มบัญชีก่อน)", "error");
+  if (!res || res.status !== "success" || !res.user || !res.token) {
+    showNotification((res && res.message) || "⛔ ไม่พบบัญชีผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง", "error");
     return false;
   }
 
-  if (user.status === "disabled") {
-    showNotification("⛔ บัญชีผู้ใช้นี้ถูกปิดการใช้งาน กรุณาติดต่อผู้ดูแลระบบ (Super Admin)", "error");
-    return false;
-  }
-
-  if (user.password && user.password !== password) {
-    showNotification("⛔ รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง", "error");
-    return false;
-  }
+  const user = res.user;
+  localStorage.setItem(STORAGE_KEY_AUTH_TOKEN, res.token);
 
   const fullName = (user.name || [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email.split('@')[0]).trim();
   const userObj = {
@@ -323,6 +316,16 @@ function setCurrentUser(user) {
 function handleSignOut() {
   state.currentUser = null;
   localStorage.removeItem(STORAGE_KEY_USER);
+  localStorage.removeItem(STORAGE_KEY_AUTH_TOKEN);
+  if (!state.useDemoMode) {
+    state.items = [];
+    state.activeBorrows = [];
+    state.allLogs = [];
+    state.tickets = [];
+    state.knowledgeBase = [];
+    state.userRoles = mergeWithBuiltinRoles([]);
+    if (state.emailConfig) delete state.emailConfig.smtpPass;
+  }
   applyUserRoleUI();
   switchTab('borrowTab');
   showNotification("ออกจากระบบเรียบร้อยแล้ว", "info");

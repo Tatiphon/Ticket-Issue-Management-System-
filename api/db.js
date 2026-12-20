@@ -1,6 +1,16 @@
 // Vercel Serverless Function: /api/db
 // Connects both PROD and UAT environments to the same shared Supabase PostgreSQL database.
-// Zero external dependencies (uses Node.js built-in fetch).
+// Zero external dependencies (uses Node.js built-in fetch and crypto).
+
+const {
+  getAuthSecret,
+  hashPassword,
+  verifyPassword,
+  signSessionToken,
+  verifySessionToken,
+  extractBearerToken,
+  applyCorsHeaders
+} = require("./_auth");
 
 const TABLES = {
   items: process.env.SUPABASE_TABLE_ITEMS || "items",
@@ -333,7 +343,7 @@ async function handleGetInitialData(cfg) {
         name: sp.name || em.split("@")[0],
         dept: String(r.dept || "").trim(),
         role: String(r.role || "user").trim(),
-        password: String(r.password || "123456").trim(),
+        hasPassword: Boolean(String(r.password || "").trim()),
         status: String(r.status || "active").trim(),
         remark: String(r.remark || "").trim()
       };
@@ -405,7 +415,13 @@ async function handleGetInitialData(cfg) {
       else if (val === "true") emailNotifyEnabled = true;
       else emailNotifyEnabled = Boolean(safeJsonParse(val, true));
     } else if (key === "emailConfig") {
-      emailConfig = safeJsonParse(val, null);
+      const parsedCfg = safeJsonParse(val, null);
+      if (parsedCfg && typeof parsedCfg === "object") {
+        const hasPass = Boolean(String(parsedCfg.smtpPass || "").trim() || process.env.SMTP_PASS);
+        delete parsedCfg.smtpPass;
+        parsedCfg.hasSmtpPass = hasPass;
+        emailConfig = parsedCfg;
+      }
     } else if (key === "emailTemplates") {
       emailTemplates = safeJsonParse(val, null);
     }
@@ -759,26 +775,54 @@ async function handleDeleteInternalSystem(cfg, data) {
   return { status: "success", message: "ลบชื่อระบบสารสนเทศจาก Supabase เรียบร้อย" };
 }
 
-function buildUserRoleRow(r, timestamp) {
+function buildUserRoleRow(r, timestamp, existingPassword = "") {
   const email = String(r.email || "").trim().toLowerCase();
   if (!email) return null;
   const sp = splitName(r.name || email.split("@")[0], r.first_name, r.last_name);
-  return {
+  const rawPass = String(r.password !== undefined ? r.password : "").trim();
+  let passwordToStore = String(existingPassword || "").trim();
+  if (rawPass) {
+    passwordToStore = rawPass.startsWith("scrypt$") ? rawPass : hashPassword(rawPass);
+  }
+  const row = {
     email,
     first_name: sp.first_name,
     last_name: sp.last_name,
     dept: String(r.dept !== undefined ? r.dept : (r.department || "")).trim(),
     role: String(r.role || "user").trim(),
-    password: String(r.password || "123456").trim(),
     status: String(r.status || "active").trim(),
     remark: String(r.remark || "").trim(),
     updated_at: timestamp
   };
+  if (passwordToStore) {
+    row.password = passwordToStore;
+  }
+  return row;
+}
+
+async function fetchExistingUserPasswordsMap(cfg) {
+  const rows = await sbFetchTableSafe(cfg, TABLES.user_roles, "select=email,password");
+  const map = new Map();
+  for (const r of rows) {
+    const em = String(r.email || "").trim().toLowerCase();
+    if (em && r.password) map.set(em, String(r.password).trim());
+  }
+  return map;
 }
 
 async function handleSaveUserRole(cfg, data) {
   const timestamp = getBangkokDateParts().dmyhms;
-  const row = buildUserRoleRow(data.roleData || {}, timestamp);
+  const roleData = data.roleData || {};
+  const email = String(roleData.email || "").trim().toLowerCase();
+  if (!email) return { status: "error", message: "No email provided" };
+
+  let existingPassword = "";
+  if (!String(roleData.password || "").trim()) {
+    const existingRows = await sbFetchTableSafe(cfg, TABLES.user_roles, `select=password&email=ilike.${encodeURIComponent(email)}&limit=1`);
+    existingPassword = existingRows[0]?.password ? String(existingRows[0].password).trim() : "";
+  }
+
+  const row = buildUserRoleRow(roleData, timestamp, existingPassword);
   if (!row) return { status: "error", message: "No email provided" };
 
   await sbFetch(cfg, `${TABLES.user_roles}?on_conflict=email`, {
@@ -795,10 +839,12 @@ async function handleSaveUserRolesBatch(cfg, data) {
     return { status: "success", count: 0, message: "No data to save" };
   }
   const timestamp = getBangkokDateParts().dmyhms;
+  const existingMap = await fetchExistingUserPasswordsMap(cfg);
   const dedupMap = new Map();
   for (const u of list) {
     if (!u) continue;
-    const row = buildUserRoleRow(u, timestamp);
+    const em = String(u.email || "").trim().toLowerCase();
+    const row = buildUserRoleRow(u, timestamp, existingMap.get(em) || "");
     if (row) dedupMap.set(row.email, row);
   }
   const rows = Array.from(dedupMap.values());
@@ -1001,8 +1047,20 @@ async function handleSaveEmailSettings(cfg, data) {
   }
   if (data.emailConfig !== undefined) {
     const cleanCfg = JSON.parse(JSON.stringify(data.emailConfig || {}));
+    delete cleanCfg.hasSmtpPass;
     const passToSave = String(data.smtpPass || cleanCfg.smtpPass || "").replace(/\s+/g, "").trim();
-    if (passToSave) cleanCfg.smtpPass = passToSave;
+    if (passToSave) {
+      cleanCfg.smtpPass = passToSave;
+    } else {
+      // Preserve existing smtpPass in DB when admin updates other settings without retyping it
+      const existingRows = await sbFetchTableSafe(cfg, TABLES.email_settings, "select=json_value&setting_key=eq.emailConfig&limit=1");
+      const existingCfg = existingRows[0] ? safeJsonParse(existingRows[0].json_value, null) : null;
+      if (existingCfg && existingCfg.smtpPass) {
+        cleanCfg.smtpPass = String(existingCfg.smtpPass).trim();
+      } else {
+        delete cleanCfg.smtpPass;
+      }
+    }
     cleanCfg.senderEmail = "itsupport@thaichamber.or.th";
     if (!cleanCfg.senderAlias || cleanCfg.senderAlias === "tatitop07@gmail.com") {
       cleanCfg.senderAlias = "itsupport@thaichamber.or.th";
@@ -1040,10 +1098,139 @@ async function handleSaveEmailSettings(cfg, data) {
   return { status: "success", message: "บันทึกการตั้งค่าอีเมลลง Supabase เรียบร้อยแล้ว" };
 }
 
+function findMatchedUserRow(rawUserRoles, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return null;
+  const rows = (rawUserRoles || []).filter((r) => r && r.email);
+
+  // 1. Exact email match
+  let found = rows.find((r) => String(r.email || "").trim().toLowerCase() === q);
+  if (found) return found;
+
+  // 2. Email prefix match
+  const qPrefix = q.includes("@") ? q.split("@")[0] : q;
+  found = rows.find((r) => {
+    const em = String(r.email || "").trim().toLowerCase();
+    return em && em.split("@")[0] === qPrefix;
+  });
+  if (found) return found;
+
+  // 3. Exact full name match
+  const qNorm = q.replace(/\s+/g, " ");
+  found = rows.find((r) => {
+    const sp = splitName(r.name || "", r.first_name, r.last_name);
+    const full1 = String(sp.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const full2 = String([r.first_name, r.last_name].filter(Boolean).join(" ")).trim().toLowerCase().replace(/\s+/g, " ");
+    return (full1 && full1 === qNorm) || (full2 && full2 === qNorm);
+  });
+  if (found) return found;
+
+  // 4. Unique first_name match
+  if (q.length >= 2) {
+    const matches = rows.filter((r) => String(r.first_name || "").trim().toLowerCase() === q);
+    if (matches.length === 1) return matches[0];
+  }
+  return null;
+}
+
+function toPublicUser(r) {
+  const email = String(r.email || "").trim().toLowerCase();
+  const sp = splitName(r.name || email.split("@")[0], r.first_name, r.last_name);
+  return {
+    email,
+    first_name: sp.first_name,
+    last_name: sp.last_name,
+    name: sp.name || email.split("@")[0],
+    dept: String(r.dept || "").trim(),
+    role: String(r.role || "user").trim(),
+    status: String(r.status || "active").trim()
+  };
+}
+
+async function handleLogin(cfg, data) {
+  const emailOrUser = String(data.emailOrUser || data.email || "").trim();
+  const password = String(data.password ?? "");
+  if (!emailOrUser || !password) {
+    return { status: "error", code: "INVALID_INPUT", message: "กรุณาระบุบัญชีผู้ใช้งานและรหัสผ่าน" };
+  }
+
+  const rawUserRoles = await sbFetchTableSafe(cfg, TABLES.user_roles, "select=*");
+  const matched = findMatchedUserRow(rawUserRoles, emailOrUser);
+  if (!matched) {
+    return { status: "error", code: "INVALID_CREDENTIALS", message: "⛔ ไม่พบบัญชีผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง" };
+  }
+  if (String(matched.status || "active").trim().toLowerCase() === "disabled") {
+    return { status: "error", code: "ACCOUNT_DISABLED", message: "⛔ บัญชีผู้ใช้นี้ถูกปิดการใช้งาน กรุณาติดต่อผู้ดูแลระบบ (Super Admin)" };
+  }
+
+  const check = verifyPassword(password, matched.password);
+  if (!check.ok) {
+    return { status: "error", code: "INVALID_CREDENTIALS", message: "⛔ รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง" };
+  }
+
+  // Transparently upgrade legacy plaintext password to scrypt hash
+  if (check.needsRehash) {
+    try {
+      await sbFetch(cfg, `${TABLES.user_roles}?email=ilike.${encodeURIComponent(String(matched.email).trim().toLowerCase())}`, {
+        method: "PATCH",
+        body: { password: hashPassword(password) }
+      });
+    } catch (_) {}
+  }
+
+  const user = toPublicUser(matched);
+  const secret = getAuthSecret(cfg.key);
+  const token = signSessionToken(user, secret);
+  return { status: "success", token, user };
+}
+
+async function resolveAuthenticatedUser(cfg, req, data) {
+  const token = extractBearerToken(req, data);
+  if (!token) return null;
+  const secret = getAuthSecret(cfg.key);
+  const payload = verifySessionToken(token, secret);
+  if (!payload || !payload.email) return null;
+
+  const rows = await sbFetchTableSafe(
+    cfg,
+    TABLES.user_roles,
+    `select=email,first_name,last_name,dept,role,status&email=ilike.${encodeURIComponent(payload.email)}&limit=1`
+  );
+  const r = rows[0];
+  if (!r || String(r.status || "active").trim().toLowerCase() === "disabled") return null;
+  return toPublicUser(r);
+}
+
+const ADMIN_ACTIONS = new Set([
+  "checkDbSetup",
+  "returnItem",
+  "updateHistoryLog",
+  "addItem",
+  "updateItem",
+  "addDepartment",
+  "updateDepartment",
+  "deleteDepartment",
+  "addTicketCategory",
+  "updateTicketCategory",
+  "deleteTicketCategory",
+  "saveTicketCategoriesOrder",
+  "addInternalSystem",
+  "updateInternalSystem",
+  "deleteInternalSystem",
+  "saveInternalSystemsOrder",
+  "saveKbArticle",
+  "deleteKbArticle",
+  "saveEmailSettings"
+]);
+
+const SUPERADMIN_ACTIONS = new Set([
+  "saveUserRole",
+  "saveUserRolesBatch",
+  "deleteUserRole"
+]);
+
 module.exports = async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  applyCorsHeaders(req, res, "GET, POST, OPTIONS");
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
@@ -1085,6 +1272,51 @@ module.exports = async function handler(req, res) {
   const envName = String(data.env || "unknown").toUpperCase();
 
   try {
+    if (action === "login") {
+      const loginRes = await handleLogin(cfg, data);
+      return res.status(loginRes.status === "success" ? 200 : 401).json(loginRes);
+    }
+
+    const authUser = await resolveAuthenticatedUser(cfg, req, data);
+    if (!authUser) {
+      return res.status(401).json({
+        status: "error",
+        code: "UNAUTHORIZED",
+        message: "กรุณาเข้าสู่ระบบก่อนใช้งาน (เซสชันหมดอายุหรือไม่ถูกต้อง)"
+      });
+    }
+
+    if (action === "verifySession") {
+      return res.status(200).json({ status: "success", user: authUser });
+    }
+
+    const isSuper = authUser.role === "superadmin";
+    const isAdmin = authUser.role === "admin" || isSuper;
+
+    if (SUPERADMIN_ACTIONS.has(action) && !isSuper) {
+      return res.status(403).json({
+        status: "error",
+        code: "FORBIDDEN",
+        message: "สิทธิ์ไม่เพียงพอ (ต้องเป็น Super Admin)"
+      });
+    }
+    if (ADMIN_ACTIONS.has(action) && !isAdmin) {
+      return res.status(403).json({
+        status: "error",
+        code: "FORBIDDEN",
+        message: "สิทธิ์ไม่เพียงพอ (ต้องเป็น Admin หรือ Super Admin)"
+      });
+    }
+
+    // For non-admin users updating a ticket, allow only comments and CSAT feedback
+    if (action === "updateTicket" && !isAdmin && data.updates && typeof data.updates === "object") {
+      const safeUpdates = {};
+      if (data.updates.comments !== undefined) safeUpdates.comments = data.updates.comments;
+      if (data.updates.csat_score !== undefined) safeUpdates.csat_score = data.updates.csat_score;
+      if (data.updates.csat_feedback !== undefined) safeUpdates.csat_feedback = data.updates.csat_feedback;
+      data = { ...data, updates: safeUpdates };
+    }
+
     let result;
     switch (action) {
       case "checkDbSetup":

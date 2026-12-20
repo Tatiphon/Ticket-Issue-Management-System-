@@ -354,7 +354,7 @@ function renderMyBorrowsTable() {
             </div>
           </div>
         </td>
-        <td class="py-3 px-4"><div class="font-medium text-slate-800">${b.borrower_name}${ownerPill}</div><div class="text-[11px] text-slate-500">${b.borrower_dept}</div></td>
+        <td class="py-3 px-4"><div class="font-medium text-slate-800">${escapeHtml(b.borrower_name)}${ownerPill}</div><div class="text-[11px] text-slate-500">${escapeHtml(b.borrower_dept)}</div></td>
         <td class="py-3 px-4 text-xs">${b.borrow_date}</td>
         <td class="py-3 px-4 text-xs font-semibold ${isOverdue ? 'text-rose-600' : 'text-slate-700'}">${b.expected_return}</td>
         <td class="py-3 px-4 text-center">
@@ -403,8 +403,8 @@ function renderReturnTable(filteredList = null) {
         </td>
         <td class="py-2.5 px-2 whitespace-nowrap max-w-[165px] xl:max-w-[260px] 2xl:max-w-[340px] truncate" title="${escapeQuotes(b.borrower_name)} (${escapeQuotes(b.borrower_dept || '-')})">
           <div class="truncate">
-            <span class="font-medium text-slate-800">${b.borrower_name}</span>
-            ${b.borrower_dept ? `<span class="text-[10px] text-slate-400 ml-0.5">(${b.borrower_dept})</span>` : ''}
+            <span class="font-medium text-slate-800">${escapeHtml(b.borrower_name)}</span>
+            ${b.borrower_dept ? `<span class="text-[10px] text-slate-400 ml-0.5">(${escapeHtml(b.borrower_dept)})</span>` : ''}
           </div>
         </td>
         <td class="py-2.5 px-2 text-[11px] font-mono text-slate-600 whitespace-nowrap">${b.borrow_date || '-'}</td>
@@ -547,7 +547,7 @@ function runAiDraftReminder() {
   const res = document.getElementById("aiReminderResult");
   res.innerHTML = `
     <p class="font-bold text-slate-800">ร่างข้อความติดตามทางการ (TCC):</p>
-    <p class="bg-white p-2.5 rounded-lg border border-slate-200 mt-1">เรียน คุณ${b.borrower_name} (${b.borrower_dept}) ฝ่ายไอทีขออนุญาตติดตามอุปกรณ์ [${b.item_id}] ซึ่งครบกำหนดส่งคืนวันที่ ${b.expected_return} รบกวนนำส่งคืน ณ ฝ่ายเทคโนโลยีสารสนเทศ ขอบคุณครับ</p>
+    <p class="bg-white p-2.5 rounded-lg border border-slate-200 mt-1">เรียน คุณ${escapeHtml(b.borrower_name)} (${escapeHtml(b.borrower_dept)}) ฝ่ายไอทีขออนุญาตติดตามอุปกรณ์ [${b.item_id}] ซึ่งครบกำหนดส่งคืนวันที่ ${b.expected_return} รบกวนนำส่งคืน ณ ฝ่ายเทคโนโลยีสารสนเทศ ขอบคุณครับ</p>
   `;
   res.classList.remove("hidden");
 }

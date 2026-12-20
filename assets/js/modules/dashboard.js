@@ -54,13 +54,13 @@ function renderMonthlyDashboard() {
     }
   });
 
-  const slaRate = resolvedOrClosed.length > 0 ? Math.round((onTimeTicketCount / resolvedOrClosed.length) * 100) : 100;
-  document.getElementById("kpiSlaComplianceRate").innerText = `${slaRate}%`;
+  const slaRate = resolvedOrClosed.length > 0 ? `${Math.round((onTimeTicketCount / resolvedOrClosed.length) * 100)}%` : "-";
+  document.getElementById("kpiSlaComplianceRate").innerText = slaRate;
 
-  const mttr = resolvedOrClosed.length > 0 ? (totalResolutionHours / resolvedOrClosed.length).toFixed(1) : "1.8";
+  const mttr = resolvedOrClosed.length > 0 ? (totalResolutionHours / resolvedOrClosed.length).toFixed(1) : "-";
   document.getElementById("kpiMttrHours").innerText = mttr;
 
-  const csatAvg = ratedTicketsCount > 0 ? (sumCsat / ratedTicketsCount).toFixed(1) : "5.0";
+  const csatAvg = ratedTicketsCount > 0 ? (sumCsat / ratedTicketsCount).toFixed(1) : "-";
   document.getElementById("kpiCsatAverage").innerText = csatAvg;
   document.getElementById("kpiCsatCount").innerText = `จาก ${ratedTicketsCount} การประเมิน`;
 
@@ -69,6 +69,21 @@ function renderMonthlyDashboard() {
   document.getElementById("kpiCurrentActiveBorrows").innerText = state.activeBorrows.length;
   document.getElementById("kpiTotalItemsSub").innerText = `จากทั้งหมด ${state.items.length} ชิ้น`;
   document.getElementById("kpiOverdueCount").innerText = overdueBorrows.length;
+
+  const onTimeEl = document.getElementById("kpiOnTimeRate");
+  if (onTimeEl) {
+    if (state.activeBorrows.length === 0) {
+      onTimeEl.innerText = "ไม่มีรายการยืมค้าง";
+      onTimeEl.className = "text-[10px] text-slate-400 font-medium";
+    } else if (overdueBorrows.length === 0) {
+      onTimeEl.innerText = "ตรงเวลา 100%";
+      onTimeEl.className = "text-[10px] text-emerald-700 font-medium";
+    } else {
+      const pctOnTime = Math.round(((state.activeBorrows.length - overdueBorrows.length) / state.activeBorrows.length) * 100);
+      onTimeEl.innerText = `ตรงเวลา ${pctOnTime}% (เกินกำหนด ${overdueBorrows.length})`;
+      onTimeEl.className = "text-[10px] text-rose-600 font-medium";
+    }
+  }
 
   const monthlyData = [];
   const monthlyTicketData = [];
@@ -109,23 +124,23 @@ function renderMonthlyDashboard() {
     }
   });
 
-  const maxVal = Math.max(5, ...monthlyData.map(d => Math.max(d.users.size, d.borrows)));
+  const maxVal = Math.max(1, ...monthlyData.map(d => Math.max(d.users.size, d.borrows)));
   const chartBars = document.getElementById("monthlyChartBarsContainer");
   if (chartBars) {
     chartBars.innerHTML = monthlyData.map(d => {
-      const uH = Math.max(Math.round((d.users.size / maxVal) * 100), 5);
-      const bH = Math.max(Math.round((d.borrows / maxVal) * 100), 5);
+      const uH = d.users.size > 0 ? Math.max(Math.round((d.users.size / maxVal) * 100), 6) : 0;
+      const bH = d.borrows > 0 ? Math.max(Math.round((d.borrows / maxVal) * 100), 6) : 0;
       return `
-        <div class="flex-1 flex flex-col items-center justify-end h-full">
-          <div class="w-full flex items-end justify-center gap-1 h-36">
-            <div style="height: ${uH}%;" class="w-1/2 max-w-[14px] bg-tcc-600 rounded-t relative flex justify-center" title="${d.monthName}: ผู้ยืม ${d.users.size} คน">
-              ${d.users.size > 0 ? `<span class="text-[8px] text-white -mt-3.5 font-bold">${d.users.size}</span>` : ''}
+        <div class="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+          <div class="w-full flex items-end justify-center gap-0.5 h-32">
+            <div style="height: ${uH}%;" class="w-1/2 max-w-[12px] bg-tcc-600 rounded-t relative flex justify-center" title="${d.monthName}: ผู้ยืม ${d.users.size} คน">
+              ${d.users.size > 0 ? `<span class="text-[9px] text-tcc-700 -mt-4 font-bold leading-none">${d.users.size}</span>` : ''}
             </div>
-            <div style="height: ${bH}%;" class="w-1/2 max-w-[14px] bg-amber-400 rounded-t relative flex justify-center" title="${d.monthName}: ยืม ${d.borrows} ครั้ง">
-              ${d.borrows > 0 ? `<span class="text-[8px] text-amber-950 -mt-3.5 font-bold">${d.borrows}</span>` : ''}
+            <div style="height: ${bH}%;" class="w-1/2 max-w-[12px] bg-amber-400 rounded-t relative flex justify-center" title="${d.monthName}: ยืม ${d.borrows} ครั้ง">
+              ${d.borrows > 0 ? `<span class="text-[9px] text-amber-800 -mt-4 font-bold leading-none">${d.borrows}</span>` : ''}
             </div>
           </div>
-          <span class="text-[10px] text-slate-500 mt-1">${d.monthName}</span>
+          <span class="text-[10px] text-slate-500 mt-1.5 whitespace-nowrap">${d.monthName}</span>
         </div>
       `;
     }).join("");
@@ -136,23 +151,23 @@ function renderMonthlyDashboard() {
     ticketYearBadge.innerText = `รวม ${yearTicketTotal} เคส (ปิดแล้ว ${yearTicketResolved})`;
   }
 
-  const maxTicketVal = Math.max(5, ...monthlyTicketData.map(d => Math.max(d.total, d.resolved)));
+  const maxTicketVal = Math.max(1, ...monthlyTicketData.map(d => Math.max(d.total, d.resolved)));
   const ticketChartBars = document.getElementById("monthlyTicketChartBarsContainer");
   if (ticketChartBars) {
     ticketChartBars.innerHTML = monthlyTicketData.map(d => {
-      const tH = Math.max(Math.round((d.total / maxTicketVal) * 100), 5);
-      const rH = Math.max(Math.round((d.resolved / maxTicketVal) * 100), 5);
+      const tH = d.total > 0 ? Math.max(Math.round((d.total / maxTicketVal) * 100), 6) : 0;
+      const rH = d.resolved > 0 ? Math.max(Math.round((d.resolved / maxTicketVal) * 100), 6) : 0;
       return `
-        <div class="flex-1 flex flex-col items-center justify-end h-full">
-          <div class="w-full flex items-end justify-center gap-1 h-36">
-            <div style="height: ${tH}%;" class="w-1/2 max-w-[14px] bg-rose-500 rounded-t relative flex justify-center" title="${d.monthName}: แจ้งซ่อม ${d.total} เคส">
-              ${d.total > 0 ? `<span class="text-[8px] text-rose-700 -mt-3.5 font-bold">${d.total}</span>` : ''}
+        <div class="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+          <div class="w-full flex items-end justify-center gap-0.5 h-32">
+            <div style="height: ${tH}%;" class="w-1/2 max-w-[12px] bg-rose-500 rounded-t relative flex justify-center" title="${d.monthName}: แจ้งซ่อม ${d.total} เคส">
+              ${d.total > 0 ? `<span class="text-[9px] text-rose-700 -mt-4 font-bold leading-none">${d.total}</span>` : ''}
             </div>
-            <div style="height: ${rH}%;" class="w-1/2 max-w-[14px] bg-emerald-500 rounded-t relative flex justify-center" title="${d.monthName}: แก้ไข/ปิดเคสแล้ว ${d.resolved} เคส">
-              ${d.resolved > 0 ? `<span class="text-[8px] text-emerald-700 -mt-3.5 font-bold">${d.resolved}</span>` : ''}
+            <div style="height: ${rH}%;" class="w-1/2 max-w-[12px] bg-emerald-500 rounded-t relative flex justify-center" title="${d.monthName}: แก้ไข/ปิดเคสแล้ว ${d.resolved} เคส">
+              ${d.resolved > 0 ? `<span class="text-[9px] text-emerald-700 -mt-4 font-bold leading-none">${d.resolved}</span>` : ''}
             </div>
           </div>
-          <span class="text-[10px] text-slate-500 mt-1">${d.monthName}</span>
+          <span class="text-[10px] text-slate-500 mt-1.5 whitespace-nowrap">${d.monthName}</span>
         </div>
       `;
     }).join("");
@@ -169,7 +184,7 @@ function renderMonthlyDashboard() {
       return `
         <div>
           <div class="flex justify-between text-xs mb-1">
-            <span class="font-medium text-slate-700">${cName}</span>
+            <span class="font-medium text-slate-700">${escapeHtml(cName)}</span>
             <span class="font-bold text-slate-900">${count} เคส (${pct}%)</span>
           </div>
           <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -203,7 +218,7 @@ function renderMonthlyDashboard() {
   if (topDeptTbody) {
     topDeptTbody.innerHTML = topDepts.map(d => `
       <tr class="hover:bg-slate-50 transition">
-        <td class="py-2 px-3 font-medium text-slate-800">${d.dept}</td>
+        <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(d.dept)}</td>
         <td class="py-2 px-3 text-center font-bold text-tcc-700">${d.borrows}</td>
         <td class="py-2 px-3 text-center font-bold text-rose-600">${d.tickets}</td>
       </tr>
@@ -220,19 +235,19 @@ function renderMonthlyDashboard() {
       watchlistContainer.innerHTML = openT.map(t => {
         const isBreached = t.sla_target < nowTs;
         return `
-          <div onclick="openTicketDetailModal('${t.ticket_id}')" class="p-2.5 rounded-xl border ${isBreached ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-slate-50'} hover:border-tcc-400 cursor-pointer flex items-center justify-between transition">
+          <div onclick="openTicketDetailModal('${escapeQuotes(t.ticket_id)}')" class="p-2.5 rounded-xl border ${isBreached ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-slate-50'} hover:border-tcc-400 cursor-pointer flex items-center justify-between transition">
             <div>
               <div class="flex items-center gap-1.5">
-                <span class="font-mono text-xs font-bold ${isBreached ? 'text-rose-700' : 'text-slate-700'}">${t.ticket_id}</span>
-                <span class="text-xs font-medium text-slate-900 truncate max-w-[200px]">${t.title}</span>
+                <span class="font-mono text-xs font-bold ${isBreached ? 'text-rose-700' : 'text-slate-700'}">${escapeHtml(t.ticket_id)}</span>
+                <span class="text-xs font-medium text-slate-900 truncate max-w-[200px]">${escapeHtml(t.title)}</span>
               </div>
-              <span class="text-[10px] text-slate-400">${t.reporter_name} (${t.reporter_dept})</span>
+              <span class="text-[10px] text-slate-400">${escapeHtml(t.reporter_name)} (${escapeHtml(t.reporter_dept)})</span>
             </div>
             <div class="text-right">
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isBreached ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}">
                 ${isBreached ? '⚠️ หลุด SLA' : '⏳ ใกล้ครบกำหนด'}
               </span>
-              <p class="text-[10px] text-slate-400 mt-0.5">${t.sla_target.split(' ')[1]} น.</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">${escapeHtml((t.sla_target || '').split(' ')[1] || '')} น.</p>
             </div>
           </div>
         `;

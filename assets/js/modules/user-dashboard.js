@@ -114,21 +114,21 @@ function renderMyDashboard() {
   setText("myDashTicketYearBadge", `รวม ${yearTicketTotal} เคส (ปิดแล้ว ${yearTicketResolved})`);
 
   const renderBars = (rows, keyA, keyB, colorA, colorB, labelA, labelB) => {
-    const maxVal = Math.max(5, ...rows.map(r => Math.max(r[keyA], r[keyB])));
+    const maxVal = Math.max(1, ...rows.map(r => Math.max(r[keyA], r[keyB])));
     return rows.map(r => {
-      const hA = Math.max(Math.round((r[keyA] / maxVal) * 100), 5);
-      const hB = Math.max(Math.round((r[keyB] / maxVal) * 100), 5);
+      const hA = r[keyA] > 0 ? Math.max(Math.round((r[keyA] / maxVal) * 100), 6) : 0;
+      const hB = r[keyB] > 0 ? Math.max(Math.round((r[keyB] / maxVal) * 100), 6) : 0;
       return `
-        <div class="flex-1 flex flex-col items-center justify-end h-full">
-          <div class="w-full flex items-end justify-center gap-1 h-36">
-            <div style="height: ${hA}%;" class="w-1/2 max-w-[14px] ${colorA} rounded-t relative flex justify-center" title="${r.monthName}: ${labelA} ${r[keyA]}">
-              ${r[keyA] > 0 ? `<span class="text-[8px] text-slate-700 -mt-3.5 font-bold">${r[keyA]}</span>` : ""}
+        <div class="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+          <div class="w-full flex items-end justify-center gap-0.5 h-32">
+            <div style="height: ${hA}%;" class="w-1/2 max-w-[12px] ${colorA} rounded-t relative flex justify-center" title="${r.monthName}: ${labelA} ${r[keyA]}">
+              ${r[keyA] > 0 ? `<span class="text-[9px] text-slate-700 -mt-4 font-bold leading-none">${r[keyA]}</span>` : ""}
             </div>
-            <div style="height: ${hB}%;" class="w-1/2 max-w-[14px] ${colorB} rounded-t relative flex justify-center" title="${r.monthName}: ${labelB} ${r[keyB]}">
-              ${r[keyB] > 0 ? `<span class="text-[8px] text-slate-700 -mt-3.5 font-bold">${r[keyB]}</span>` : ""}
+            <div style="height: ${hB}%;" class="w-1/2 max-w-[12px] ${colorB} rounded-t relative flex justify-center" title="${r.monthName}: ${labelB} ${r[keyB]}">
+              ${r[keyB] > 0 ? `<span class="text-[9px] text-slate-700 -mt-4 font-bold leading-none">${r[keyB]}</span>` : ""}
             </div>
           </div>
-          <span class="text-[10px] text-slate-500 mt-1">${r.monthName}</span>
+          <span class="text-[10px] text-slate-500 mt-1.5 whitespace-nowrap">${r.monthName}</span>
         </div>`;
     }).join("");
   };

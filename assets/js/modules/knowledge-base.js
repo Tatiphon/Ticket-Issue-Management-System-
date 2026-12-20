@@ -291,7 +291,7 @@ function renderKnowledgeBaseList() {
               <span class="font-mono text-[10px] text-slate-400">${k.kb_id}</span>
             </div>
           </div>
-          <h4 class="font-bold text-slate-900 text-sm leading-snug">${k.title}</h4>
+          <h4 class="font-bold text-slate-900 text-sm leading-snug">${escapeHtml(k.title)}</h4>
           <p class="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">${k.content}</p>
         </div>
         ${attachmentBadge}
@@ -385,7 +385,7 @@ function openKbQuickSelectModal() {
   } else {
     list.innerHTML = enabledArticles.map(k => `
       <div onclick="selectKbAnswer('${escapeQuotes(k.content)}')" class="p-2.5 rounded-xl border border-slate-200 hover:bg-tcc-50 hover:border-tcc-400 cursor-pointer transition">
-        <p class="font-bold text-xs text-slate-900">${k.title}</p>
+        <p class="font-bold text-xs text-slate-900">${escapeHtml(k.title)}</p>
         <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${k.content}</p>
       </div>
     `).join("");

@@ -557,7 +557,7 @@ function processImportedRows(rawRows, fileName) {
     else if (rawRole.includes("admin")) role = "admin";
     else role = "user";
 
-    const password = String(row[colMap.password] !== undefined ? row[colMap.password] : "").trim() || "123456";
+    const password = String(row[colMap.password] !== undefined ? row[colMap.password] : "").trim();
 
     let rawStatus = String(row[colMap.status] !== undefined ? row[colMap.status] : "").trim().toLowerCase();
     let status = (rawStatus.includes("disable") || rawStatus.includes("ปิด") || rawStatus.includes("ระงับ")) ? "disabled" : "active";
@@ -864,7 +864,11 @@ function openRoleModal(idx = -1) {
       deptEl.value = r.dept || "";
     }
     document.getElementById("inputRoleLevel").value = r.role || "user";
-    document.getElementById("inputRolePassword").value = r.password || "123456";
+    const passEl = document.getElementById("inputRolePassword");
+    if (passEl) {
+      passEl.value = "";
+      passEl.placeholder = "เว้นว่างหากไม่ต้องการเปลี่ยนรหัสผ่าน";
+    }
     document.getElementById("inputRoleStatus").value = r.status || "active";
     document.getElementById("inputRoleRemark").value = r.remark || "";
   } else {
@@ -873,7 +877,11 @@ function openRoleModal(idx = -1) {
     if (firstNameEl) firstNameEl.value = "";
     if (lastNameEl) lastNameEl.value = "";
     if (fullNameEl) fullNameEl.value = "";
-    document.getElementById("inputRolePassword").value = "Tcc@" + Math.floor(1000 + Math.random() * 9000);
+    const passEl = document.getElementById("inputRolePassword");
+    if (passEl) {
+      passEl.value = "Tcc@" + Math.floor(1000 + Math.random() * 9000);
+      passEl.placeholder = "";
+    }
     document.getElementById("inputRoleStatus").value = "active";
     document.getElementById("inputRoleLevel").value = "user";
   }
@@ -886,7 +894,7 @@ function handleSaveUserRole(e) {
   e.preventDefault();
   const idx = parseInt(document.getElementById("roleEditIndex").value, 10);
   const email = document.getElementById("inputRoleEmail").value.trim().toLowerCase();
-  const password = document.getElementById("inputRolePassword").value.trim() || "123456";
+  const password = document.getElementById("inputRolePassword").value.trim();
   const fnInput = document.getElementById("inputRoleFirstName")?.value.trim() || "";
   const lnInput = document.getElementById("inputRoleLastName")?.value.trim() || "";
   const legacyNameInput = document.getElementById("inputRoleName")?.value.trim() || "";

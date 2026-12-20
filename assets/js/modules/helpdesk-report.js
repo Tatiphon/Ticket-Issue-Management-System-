@@ -327,7 +327,7 @@ function renderHelpdeskReport() {
               <div class="max-w-[110px] xl:max-w-[190px] 2xl:max-w-[260px] truncate text-[11px]" title="${escapeQuotes(catTooltip)}">${catDisplay}</div>
             </td>
             <td class="py-2.5 px-2 whitespace-nowrap">
-              <div class="max-w-[130px] xl:max-w-[240px] 2xl:max-w-[340px] truncate font-medium text-slate-900" title="${escapeQuotes(t.title)}">${t.title}</div>
+              <div class="max-w-[130px] xl:max-w-[240px] 2xl:max-w-[340px] truncate font-medium text-slate-900" title="${escapeQuotes(t.title)}">${escapeHtml(t.title)}</div>
             </td>
             <td class="py-2.5 px-2 whitespace-nowrap">
               <div class="max-w-[100px] xl:max-w-[180px] 2xl:max-w-[260px] truncate text-[11px] font-medium text-slate-800" title="${escapeQuotes(reporterTooltip)}">${t.reporter_name || '-'} <span class="text-slate-400 font-normal">(${t.reporter_dept || '-'})</span></div>

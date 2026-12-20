@@ -48,9 +48,13 @@ async function callAPI(action, payload = {}, isBackground = false) {
   // Step 4: Route all database operations to shared Supabase backend (/api/db) for both PROD & UAT
   if (!state.useDemoMode) {
     try {
+      const headers = { "Content-Type": "application/json" };
+      const authToken = localStorage.getItem(STORAGE_KEY_AUTH_TOKEN) || "";
+      if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
       const response = await fetch(DB_API_ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           action,
           env: IS_UAT_ENV ? "uat" : "prod",
@@ -58,11 +62,35 @@ async function callAPI(action, payload = {}, isBackground = false) {
         })
       });
 
+      let result = null;
+      try { result = await response.json(); } catch (_) {}
+
+      if (response.status === 401) {
+        if (action === "login") {
+          return result || { status: "error", code: "INVALID_CREDENTIALS", message: "⛔ ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" };
+        }
+        // Session token expired or invalid: force sign out
+        localStorage.removeItem(STORAGE_KEY_AUTH_TOKEN);
+        localStorage.removeItem(STORAGE_KEY_USER);
+        state.currentUser = null;
+        if (typeof applyUserRoleUI === "function") applyUserRoleUI();
+        if (!isBackground) {
+          showNotification("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง", "warning");
+        }
+        return result || { status: "error", code: "UNAUTHORIZED", message: "Unauthorized" };
+      }
+
+      if (response.status === 403) {
+        if (!isBackground) {
+          showNotification((result && result.message) || "สิทธิ์ไม่เพียงพอสำหรับการดำเนินการนี้", "error");
+        }
+        return result || { status: "error", code: "FORBIDDEN", message: "Forbidden" };
+      }
+
       if (!response.ok) {
         throw new Error(`HTTP Error ${response.status}`);
       }
 
-      const result = await response.json();
       if (result && result.needsSupabaseConfig) {
         throw new Error(result.message || "Supabase environment variables not configured");
       }
@@ -71,6 +99,9 @@ async function callAPI(action, payload = {}, isBackground = false) {
       updateConnectionStatus(true);
       return result;
     } catch (err) {
+      if (action === "login") {
+        return { status: "error", code: "NETWORK_ERROR", message: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อเข้าสู่ระบบได้ กรุณาลองใหม่อีกครั้ง" };
+      }
       console.warn("Supabase (/api/db) connection failed, fallback to local simulator:", err);
       state.isLive = false;
       updateConnectionStatus(false);
@@ -89,6 +120,42 @@ function simulateBackend(action, data = {}) {
   return new Promise((resolve) => {
     setTimeout(() => {
       switch (action) {
+        case "login": {
+          // Demo mode only: verify account exists and is active (no hardcoded passwords in client code)
+          const q = String(data.emailOrUser || "").trim();
+          const pwd = String(data.password || "");
+          if (!q || !pwd) {
+            resolve({ status: "error", message: "กรุณาระบุบัญชีผู้ใช้งานและรหัสผ่าน" });
+            break;
+          }
+          const matched = findMatchedUserInDatabase(q);
+          if (!matched) {
+            resolve({ status: "error", message: "⛔ ไม่พบบัญชีผู้ใช้งานในระบบ (Demo Mode)" });
+            break;
+          }
+          if (matched.status === "disabled") {
+            resolve({ status: "error", message: "⛔ บัญชีผู้ใช้นี้ถูกปิดการใช้งาน" });
+            break;
+          }
+          if (matched.password && matched.password !== pwd) {
+            resolve({ status: "error", message: "⛔ รหัสผ่านไม่ถูกต้อง" });
+            break;
+          }
+          resolve({
+            status: "success",
+            token: "demo-token-" + Date.now(),
+            user: {
+              email: matched.email.trim().toLowerCase(),
+              first_name: matched.first_name || "",
+              last_name: matched.last_name || "",
+              name: (matched.name || [matched.first_name, matched.last_name].filter(Boolean).join(" ") || matched.email.split("@")[0]).trim(),
+              dept: matched.dept || "",
+              role: matched.role || "user",
+              status: matched.status || "active"
+            }
+          });
+          break;
+        }
         case "getInitialData": {
           syncItemStatuses();
           resolve({
@@ -231,6 +298,10 @@ function simulateBackend(action, data = {}) {
 }
 
 async function refreshData(showToast = false) {
+  if (!state.useDemoMode && !localStorage.getItem(STORAGE_KEY_AUTH_TOKEN)) {
+    state.isInitialLoading = false;
+    return;
+  }
   if (state.isRefreshing) return;
   state.isRefreshing = true;
 

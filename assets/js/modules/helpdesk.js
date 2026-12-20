@@ -386,7 +386,7 @@ function renderMyTicketsList() {
         <div class="space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-mono font-bold text-xs text-slate-500">${t.ticket_id}</span>
-            <span class="font-bold text-slate-900 text-sm">${t.title}</span>
+            <span class="font-bold text-slate-900 text-sm">${escapeHtml(t.title)}</span>
             ${ownerBadge}
             <span class="px-2 py-0.2 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">${t.category}</span>
             ${sysBadge}
@@ -531,7 +531,7 @@ function renderAdminTicketsView() {
                   <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${pColor}">${t.priority}</span>
                 </div>
               </div>
-              <h4 class="font-bold text-slate-900 text-xs line-clamp-2">${t.title}</h4>
+              <h4 class="font-bold text-slate-900 text-xs line-clamp-2">${escapeHtml(t.title)}</h4>
               ${t.system_name ? `<div class="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded truncate" title="${escapeQuotes(t.system_name)}">🌐 ${t.system_name}</div>` : ''}
               <div class="p-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[10px] space-y-0.5">
                 <div class="flex items-center justify-between gap-1 text-slate-600">
@@ -544,7 +544,7 @@ function renderAdminTicketsView() {
                 </div>
               </div>
               <div class="text-[10px] text-slate-400 flex items-center justify-between pt-1 border-t border-slate-100">
-                <span class="truncate max-w-[100px]">${t.reporter_name}</span>
+                <span class="truncate max-w-[100px]">${escapeHtml(t.reporter_name)}</span>
                 <button onclick="event.stopPropagation(); openTicketDetailModal('${t.ticket_id}')" class="text-tcc-600 hover:underline font-bold">ดู / จัดการ</button>
               </div>
             </div>
@@ -571,7 +571,7 @@ function renderAdminTicketsView() {
       <tr onclick="openTicketDetailModal('${t.ticket_id}')" class="hover:bg-sky-50/70 cursor-pointer transition whitespace-nowrap" title="คลิกเพื่อดูรายละเอียดและจัดการเคส">
         <td class="py-2 px-2 font-mono font-bold text-[11px] text-tcc-700 whitespace-nowrap" title="วันที่เปิดเคส: ${escapeQuotes(t.created_at || '-')}">${t.ticket_id}</td>
         <td class="py-2 px-2 font-medium text-slate-900 whitespace-nowrap">
-          <div class="max-w-[140px] xl:max-w-[240px] 2xl:max-w-[340px] truncate" title="${escapeQuotes(t.title + ' (' + catOrSys + ')')}">${t.title}</div>
+          <div class="max-w-[140px] xl:max-w-[240px] 2xl:max-w-[340px] truncate" title="${escapeQuotes(t.title + ' (' + catOrSys + ')')}">${escapeHtml(t.title)}</div>
         </td>
         <td class="py-2 px-2 whitespace-nowrap">${sysCellHtml}</td>
         <td class="py-2 px-2 whitespace-nowrap">

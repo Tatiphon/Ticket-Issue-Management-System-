@@ -557,9 +557,12 @@ async function sendViaBuiltInSmtpEndpoint(emailPayload, cfg) {
   const isCheckOnly = emailPayload.action === "check";
   const activePass = getSessionSmtpPass() || cfg.smtpPass || "";
   if (activePass) setSessionSmtpPass(activePass);
+  const headers = { "Content-Type": "application/json" };
+  const authToken = localStorage.getItem(STORAGE_KEY_AUTH_TOKEN) || "";
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
   const res = await fetch(endpointUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       ...emailPayload,
       smtpHost: cfg.smtpHost || "auto",

@@ -281,7 +281,8 @@ window.addEventListener("DOMContentLoaded", () => {
   });
 
   const saved = localStorage.getItem(STORAGE_KEY_USER);
-  if (saved) {
+  const savedToken = localStorage.getItem(STORAGE_KEY_AUTH_TOKEN);
+  if (saved && savedToken) {
     try {
       const user = JSON.parse(saved);
       if (state.isInitialLoading) {
@@ -300,10 +301,19 @@ window.addEventListener("DOMContentLoaded", () => {
           localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
         } else {
           localStorage.removeItem(STORAGE_KEY_USER);
+          localStorage.removeItem(STORAGE_KEY_AUTH_TOKEN);
           state.currentUser = null;
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      localStorage.removeItem(STORAGE_KEY_USER);
+      localStorage.removeItem(STORAGE_KEY_AUTH_TOKEN);
+      state.currentUser = null;
+    }
+  } else if (saved) {
+    // Reject spoofed/legacy session without a server-issued token
+    localStorage.removeItem(STORAGE_KEY_USER);
+    state.currentUser = null;
   }
 
   if (state.isInitialLoading) {

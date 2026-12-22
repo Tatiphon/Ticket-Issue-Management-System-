@@ -1448,8 +1448,8 @@ async function handleSendForwardVendorEmail(e) {
   const bodyText = (document.getElementById("forwardVendorBodyInput")?.value || "").trim();
   const setWaiting = document.getElementById("forwardVendorSetWaitingChk")?.checked !== false;
 
-  const toList = toRaw.split(",").map(s => s.trim()).filter(s => s.includes("@"));
-  const ccList = ccRaw.split(",").map(s => s.trim()).filter(s => s.includes("@"));
+  const toList = toRaw.split(/[,;]+/).map(s => s.trim()).filter(s => s.includes("@"));
+  const ccList = ccRaw.split(/[,;]+/).map(s => s.trim()).filter(s => s.includes("@"));
   const allRecipients = Array.from(new Set([...toList, ...ccList]));
 
   if (toList.length === 0) {

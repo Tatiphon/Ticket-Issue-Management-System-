@@ -509,7 +509,7 @@ function renderAdminTicketsView() {
       const colEl = document.getElementById(`kanbanColumn-${col}`);
       if (colEl) colEl.innerHTML = getDatabaseLoadingBlockHtml("กำลังโหลดเคส...");
     });
-    if (tbody) tbody.innerHTML = getDatabaseLoadingRowHtml(11, "กำลังโหลดข้อมูลเคสแจ้งซ่อมจากฐานข้อมูล...");
+    if (tbody) tbody.innerHTML = getDatabaseLoadingRowHtml(10, "กำลังโหลดข้อมูลเคสแจ้งซ่อมจากฐานข้อมูล...");
     return;
   }
 
@@ -592,7 +592,7 @@ function renderAdminTicketsView() {
 
   if (tbody) {
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการเคสแจ้งซ่อมที่ตรงกับเงื่อนไข</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการเคสแจ้งซ่อมที่ตรงกับเงื่อนไข</td></tr>';
     } else {
       tbody.innerHTML = filtered.map(t => {
       const agentShort = t.assigned_agent && t.assigned_agent.includes("@") ? t.assigned_agent.split("@")[0] : (t.assigned_agent || "-");
@@ -611,7 +611,7 @@ function renderAdminTicketsView() {
         </td>
         <td class="py-2 px-2 whitespace-nowrap">${sysCellHtml}</td>
         <td class="py-2 px-2 whitespace-nowrap">
-          <div class="max-w-[110px] xl:max-w-[180px] 2xl:max-w-[260px] truncate text-slate-700" title="${escapeQuotes((t.reporter_name || '-') + ' • ' + (t.reporter_dept || '-'))}">${t.reporter_name || '-'} <span class="text-slate-400 text-[10px]">(${t.reporter_dept || '-'})</span></div>
+          <div class="max-w-[140px] xl:max-w-[200px] truncate text-slate-700" title="${escapeQuotes((t.reporter_name || '-') + (t.reporter_dept ? ' • ' + t.reporter_dept : ''))}">${escapeHtml(t.reporter_name || '-')}</div>
         </td>
         <td class="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">${formatTicketDateTime(t.created_at) || '-'}</td>
         <td class="py-2 px-2 font-mono text-[11px] whitespace-nowrap">${closedCellHtml}</td>
@@ -620,7 +620,6 @@ function renderAdminTicketsView() {
         <td class="py-2 px-2 text-[11px] text-slate-600 whitespace-nowrap">
           <div class="max-w-[85px] xl:max-w-[140px] 2xl:max-w-none truncate" title="${escapeQuotes(t.assigned_agent || '-')}">${agentShort}</div>
         </td>
-        <td class="py-2 px-1.5 text-center text-[10px] whitespace-nowrap">${t.status === "Waiting Vendor" ? '<span class="text-orange-700 font-semibold">⏸️ พัก SLA</span>' : (t.sla_target < nowTs ? '<span class="text-rose-600 font-bold">⚠️ หลุด</span>' : '<span class="text-emerald-700 font-semibold">✓ ปกติ</span>')}</td>
         <td class="py-2 px-2 text-center whitespace-nowrap">
           <button type="button" onclick="event.stopPropagation(); openTicketAdminActionModal('${t.ticket_id}')" class="px-2.5 py-1 bg-tcc-50 text-tcc-700 hover:bg-tcc-100 rounded-lg font-bold text-[11px] border border-tcc-200/70 transition cursor-pointer">จัดการ</button>
         </td>

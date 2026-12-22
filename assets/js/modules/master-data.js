@@ -107,6 +107,71 @@ function saveInternalSystemsToStorage() {
   } catch (e) {}
 }
 
+function getVendorContactsMap() {
+  if (!state.emailConfig || typeof state.emailConfig !== "object") state.emailConfig = {};
+  if (!state.emailConfig.vendorContacts || typeof state.emailConfig.vendorContacts !== "object") {
+    state.emailConfig.vendorContacts = {};
+  }
+  return state.emailConfig.vendorContacts;
+}
+
+function getVendorContactForSystem(systemName) {
+  const key = String(systemName || "").trim();
+  if (!key) return { vendorName: "", vendorEmail: "", vendorCc: "" };
+  const map = getVendorContactsMap();
+  const entry = map[key];
+  if (entry && typeof entry === "object") {
+    return {
+      vendorName: String(entry.vendorName || "").trim(),
+      vendorEmail: String(entry.vendorEmail || "").trim(),
+      vendorCc: String(entry.vendorCc || "").trim()
+    };
+  }
+  return { vendorName: "", vendorEmail: "", vendorCc: "" };
+}
+
+function openVendorContactModal(idx) {
+  const sys = (state.internalSystems || [])[idx];
+  if (!sys) return;
+  const info = getVendorContactForSystem(sys);
+  const sysEl = document.getElementById("vendorContactSystemName");
+  const titleEl = document.getElementById("vendorContactSystemLabel");
+  const nameEl = document.getElementById("vendorContactCompanyInput");
+  const emailEl = document.getElementById("vendorContactEmailInput");
+  const ccEl = document.getElementById("vendorContactCcInput");
+  if (sysEl) sysEl.value = sys;
+  if (titleEl) titleEl.innerText = sys;
+  if (nameEl) nameEl.value = info.vendorName;
+  if (emailEl) emailEl.value = info.vendorEmail;
+  if (ccEl) ccEl.value = info.vendorCc;
+  document.getElementById("vendorContactModal")?.classList.remove("hidden");
+}
+
+function closeVendorContactModal() {
+  document.getElementById("vendorContactModal")?.classList.add("hidden");
+}
+
+function handleSaveVendorContact(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const sys = (document.getElementById("vendorContactSystemName")?.value || "").trim();
+  if (!sys) return;
+  const vendorName = (document.getElementById("vendorContactCompanyInput")?.value || "").trim();
+  const vendorEmail = (document.getElementById("vendorContactEmailInput")?.value || "").trim();
+  const vendorCc = (document.getElementById("vendorContactCcInput")?.value || "").trim();
+
+  const map = getVendorContactsMap();
+  if (!vendorName && !vendorEmail && !vendorCc) {
+    delete map[sys];
+  } else {
+    map[sys] = { vendorName, vendorEmail, vendorCc };
+  }
+  if (typeof saveEmailConfigToStorage === "function") saveEmailConfigToStorage();
+  renderInternalSystemManagementList();
+  closeVendorContactModal();
+  showNotification(`บันทึกข้อมูลผู้พัฒนาระบบ "${sys}" เรียบร้อยแล้ว`, "success");
+  if (typeof saveAllEmailSettingsToServer === "function") saveAllEmailSettingsToServer(true);
+}
+
 function openInternalSystemManageModal() {
   renderInternalSystemManagementList();
   document.getElementById("internalSystemManageModal")?.classList.remove("hidden");
@@ -124,14 +189,27 @@ function renderInternalSystemManagementList() {
     container.innerHTML = '<div class="p-4 text-center text-xs text-slate-400">ยังไม่มีรายชื่อระบบสารสนเทศภายใน</div>';
     return;
   }
-  container.innerHTML = systems.map((sys, idx) => `
+  container.innerHTML = systems.map((sys, idx) => {
+    const vc = getVendorContactForSystem(sys);
+    const vendorBadge = vc.vendorEmail
+      ? `<span class="text-[10px] text-orange-800 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded-md truncate max-w-[260px]" title="${escapeQuotes((vc.vendorName ? vc.vendorName + ' • ' : '') + vc.vendorEmail)}">🏢 ${escapeHtml(vc.vendorName || "Vendor")}: ${escapeHtml(vc.vendorEmail)}</span>`
+      : `<span class="text-[10px] text-slate-400">ยังไม่ได้ตั้งค่าอีเมลผู้พัฒนา</span>`;
+    return `
     <div class="flex items-center justify-between px-3 py-2.5 text-xs hover:bg-slate-50 transition gap-2">
-      <div class="flex items-center gap-2 min-w-0 pr-2">
-        <span class="font-mono text-[11px] font-bold text-slate-400 w-5 text-right shrink-0">${idx + 1}.</span>
-        <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
-        <span class="font-semibold text-slate-800 truncate" title="${escapeQuotes(sys)}">${sys}</span>
+      <div class="flex items-start gap-2 min-w-0 pr-2">
+        <span class="font-mono text-[11px] font-bold text-slate-400 w-5 text-right shrink-0 mt-0.5">${idx + 1}.</span>
+        <div class="min-w-0 space-y-0.5">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+            <span class="font-semibold text-slate-800 truncate" title="${escapeQuotes(sys)}">${escapeHtml(sys)}</span>
+          </div>
+          <div class="flex items-center gap-1 flex-wrap pl-3.5">${vendorBadge}</div>
+        </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="openVendorContactModal(${idx})" class="px-2 py-1 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 text-[10px] font-bold transition cursor-pointer whitespace-nowrap" title="ตั้งค่าอีเมลผู้พัฒนาระบบ (Vendor)">
+          🏢 ผู้พัฒนา
+        </button>
         <button type="button" onclick="moveInternalSystemOrder(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-1.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold ${idx === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-600 hover:bg-slate-100 hover:text-indigo-700 cursor-pointer'} transition" title="เลื่อนขึ้น">
           ⬆️
         </button>
@@ -146,7 +224,8 @@ function renderInternalSystemManagementList() {
         </button>
       </div>
     </div>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function moveInternalSystemOrder(idx, dir) {
@@ -197,6 +276,13 @@ function handleEditInternalSystem(idx) {
     (state.tickets || []).forEach(t => {
       if (t.system_name === current) t.system_name = val;
     });
+    const map = getVendorContactsMap();
+    if (map[current]) {
+      map[val] = map[current];
+      delete map[current];
+      if (typeof saveEmailConfigToStorage === "function") saveEmailConfigToStorage();
+      if (typeof saveAllEmailSettingsToServer === "function") saveAllEmailSettingsToServer(true);
+    }
     saveInternalSystemsToStorage();
     renderInternalSystemSelects();
     renderInternalSystemManagementList();
@@ -211,6 +297,12 @@ function handleDeleteInternalSystem(idx) {
   if (!current) return;
   if (!confirm(`คุณต้องการลบชื่อระบบ "${current}" ออกจากรายการตัวเลือกใช่หรือไม่?`)) return;
   state.internalSystems.splice(idx, 1);
+  const map = getVendorContactsMap();
+  if (map[current]) {
+    delete map[current];
+    if (typeof saveEmailConfigToStorage === "function") saveEmailConfigToStorage();
+    if (typeof saveAllEmailSettingsToServer === "function") saveAllEmailSettingsToServer(true);
+  }
   saveInternalSystemsToStorage();
   renderInternalSystemSelects();
   renderInternalSystemManagementList();

@@ -1137,7 +1137,7 @@
 
             <!-- Kanban View -->
             <div id="adminTicketKanbanView" class="overflow-x-auto pb-4">
-              <div class="min-w-[950px] grid grid-cols-5 gap-3">
+              <div class="min-w-[1140px] grid grid-cols-6 gap-3">
                 <!-- Open -->
                 <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3 flex flex-col h-[600px]">
                   <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
@@ -1163,6 +1163,15 @@
                     <span id="kanbanCount-PendingUser" class="text-[11px] font-bold bg-purple-100 text-purple-900 px-2 py-0.5 rounded-full">0</span>
                   </div>
                   <div id="kanbanColumn-PendingUser" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+                </div>
+
+                <!-- Waiting Vendor -->
+                <div class="bg-orange-50/60 rounded-2xl border border-orange-200 p-3 flex flex-col h-[600px]">
+                  <div class="flex items-center justify-between pb-2 mb-2 border-b border-orange-200">
+                    <span class="font-bold text-xs text-orange-950">รอผู้พัฒนาระบบ (Vendor)</span>
+                    <span id="kanbanCount-WaitingVendor" class="text-[11px] font-bold bg-orange-100 text-orange-900 px-2 py-0.5 rounded-full">0</span>
+                  </div>
+                  <div id="kanbanColumn-WaitingVendor" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
                 </div>
 
                 <!-- Resolved -->
@@ -2389,7 +2398,10 @@
           <h3 class="font-bold text-slate-900 text-base sm:text-lg">จัดการและมอบหมายเคส</h3>
           <p id="adminActionTicketNumber" class="text-xs text-slate-500 font-mono mt-0.5 truncate"></p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <button type="button" onclick="const tid = document.getElementById('adminActionTicketId')?.value; if (tid) openForwardVendorModal(tid);" class="px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 text-xs font-bold transition cursor-pointer">
+            📨 ส่งต่อผู้พัฒนาระบบ
+          </button>
           <button type="button" onclick="const tid = document.getElementById('adminActionTicketId')?.value; closeTicketAdminActionModal(); if (tid) openTicketDetailModal(tid);" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition cursor-pointer">
             💬 ดูรายละเอียด / สนทนา
           </button>
@@ -2420,6 +2432,7 @@
               <option value="Open">Open (รอรับเรื่อง)</option>
               <option value="In Progress">In Progress (กำลังดำเนินการ)</option>
               <option value="Pending User">Pending User (รอข้อมูลจากผู้ใช้)</option>
+              <option value="Waiting Vendor">Waiting Vendor (รอผู้พัฒนาระบบ)</option>
               <option value="Resolved">Resolved (แก้ไขเสร็จสิ้นแล้ว)</option>
               <option value="Closed">Closed (ปิดเคสอย่างเป็นทางการ)</option>
             </select>
@@ -2585,7 +2598,7 @@
 
   <!-- MODAL: MANAGE INTERNAL SYSTEMS / WEBSITES -->
   <div id="internalSystemManageModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-fadeIn">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 animate-fadeIn">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
@@ -2593,7 +2606,7 @@
           </div>
           <div>
             <h3 class="font-bold text-slate-900 text-sm">จัดการรายชื่อระบบสารสนเทศภายใน / เว็บไซต์</h3>
-            <p class="text-[11px] text-slate-500">เพิ่ม ลบ หรือแก้ไขชื่อระบบใน Dropdown เมื่อผู้ใช้แจ้งปัญหาหมวดระบบสารสนเทศภายใน</p>
+            <p class="text-[11px] text-slate-500">เพิ่ม ลบ แก้ไขชื่อระบบ และตั้งค่าอีเมลผู้พัฒนาระบบ (Vendor) สำหรับส่งต่อเคสจากฝั่ง Admin เท่านั้น</p>
           </div>
         </div>
         <button type="button" onclick="closeInternalSystemManageModal()" aria-label="ปิดหน้าต่าง" title="ปิดหน้าต่าง" class="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 active:scale-95 transition cursor-pointer shrink-0">
@@ -2612,10 +2625,10 @@
       <!-- Internal Systems List Container -->
       <div class="border border-slate-200 rounded-2xl overflow-hidden">
         <div class="bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500 uppercase tracking-wider flex justify-between">
-          <span>ชื่อระบบสารสนเทศ / เว็บไซต์</span>
+          <span>ชื่อระบบสารสนเทศ / เว็บไซต์ &amp; ผู้พัฒนา</span>
           <span>การจัดการ</span>
         </div>
-        <div id="internalSystemListContainer" class="divide-y divide-slate-100 max-h-60 overflow-y-auto"></div>
+        <div id="internalSystemListContainer" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></div>
       </div>
 
       <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
@@ -2626,6 +2639,92 @@
           ปิดหน้าต่าง
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VENDOR CONTACT FOR INTERNAL SYSTEM -->
+  <div id="vendorContactModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-fadeIn">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4 gap-2">
+        <div class="min-w-0">
+          <h3 class="font-bold text-slate-900 text-sm">ตั้งค่าผู้พัฒนาระบบ (Vendor)</h3>
+          <p id="vendorContactSystemLabel" class="text-xs text-indigo-700 font-semibold truncate"></p>
+        </div>
+        <button type="button" onclick="closeVendorContactModal()" aria-label="ปิดหน้าต่าง" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="handleSaveVendorContact(event)" class="space-y-3 text-xs">
+        <input type="hidden" id="vendorContactSystemName">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">ชื่อบริษัท / ทีมผู้พัฒนาระบบ</label>
+          <input type="text" id="vendorContactCompanyInput" placeholder="เช่น บริษัท ABC จำกัด" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">อีเมลเปิดเคสผู้พัฒนา (To) <span class="text-slate-400 font-normal">(คั่นด้วย , หากมีหลายอีเมล)</span></label>
+          <input type="text" id="vendorContactEmailInput" placeholder="support@vendor.com" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">อีเมลสำเนา (CC)</label>
+          <input type="text" id="vendorContactCcInput" placeholder="pm@vendor.com" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none">
+        </div>
+        <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeVendorContactModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold">ยกเลิก</button>
+          <button type="submit" class="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl shadow-sm cursor-pointer">บันทึกผู้พัฒนา</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: FORWARD TICKET TO VENDOR (ADMIN ONLY) -->
+  <div id="forwardVendorModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-2 sm:p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-2xl w-[95vw] sm:w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-100 animate-fadeIn">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4 gap-2">
+        <div class="min-w-0">
+          <h3 class="font-bold text-slate-900 text-base">📨 ส่งต่อเคสไปยังผู้พัฒนาระบบ (Vendor)</h3>
+          <p id="forwardVendorTicketLabel" class="text-xs text-slate-500 font-mono truncate"></p>
+        </div>
+        <button type="button" onclick="closeForwardVendorModal()" aria-label="ปิดหน้าต่าง" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="mb-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+        🔒 ระบบจะส่งอีเมลไปยังผู้พัฒนาระบบ<strong>เฉพาะเมื่อเจ้าหน้าที่ไอทีกดยืนยันที่นี่เท่านั้น</strong> (เคสที่ผู้ใช้เปิดใหม่จะไม่ถูกส่งหาผู้พัฒนาโดยตรง)
+      </div>
+      <form onsubmit="handleSendForwardVendorEmail(event)" class="space-y-3 text-xs">
+        <input type="hidden" id="forwardVendorTicketId">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">ตรวจสอบ / แก้ไขระบบที่เกี่ยวข้องก่อนส่งต่อ</label>
+          <select id="forwardVendorSystemSelect" onchange="handleForwardVendorSystemChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-orange-400 outline-none"></select>
+          <p id="forwardVendorContactHint" class="text-[11px] text-orange-700 mt-1"></p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">อีเมลผู้รับ (To) *</label>
+            <input type="text" id="forwardVendorToInput" required placeholder="support@vendor.com" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">สำเนาถึง (CC)</label>
+            <input type="text" id="forwardVendorCcInput" placeholder="itsupport@thaichamber.or.th" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none">
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">หัวข้ออีเมล (Subject) *</label>
+          <input type="text" id="forwardVendorSubjectInput" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none font-medium">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">รายละเอียดที่ส่งให้ผู้พัฒนา (แก้ไขก่อนส่งได้)</label>
+          <textarea id="forwardVendorBodyInput" rows="10" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-400 outline-none font-sans leading-relaxed"></textarea>
+        </div>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-orange-50 border border-orange-200 cursor-pointer select-none text-orange-900 font-semibold">
+          <input type="checkbox" id="forwardVendorSetWaitingChk" checked class="w-4 h-4 rounded text-orange-600 focus:ring-orange-500">
+          <span>เปลี่ยนสถานะเคสเป็น Waiting Vendor (พัก SLA) และบันทึกประวัติการส่งในไทม์ไลน์อัตโนมัติ</span>
+        </label>
+        <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeForwardVendorModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold">ยกเลิก</button>
+          <button type="submit" id="forwardVendorSubmitBtn" class="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl shadow-sm cursor-pointer">📨 ส่งอีเมลถึงผู้พัฒนาระบบ</button>
+        </div>
+      </form>
     </div>
   </div>
 

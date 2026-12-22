@@ -363,6 +363,8 @@ function renderMyTicketsList() {
   container.innerHTML = myTickets.map(t => {
     let statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">${t.status}</span>`;
     if (t.status === "In Progress") statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">กำลังดำเนินการ</span>`;
+    if (t.status === "Pending User") statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">รอข้อมูลจากผู้ใช้</span>`;
+    if (t.status === "Waiting Vendor") statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 border border-orange-200">ส่งต่อผู้พัฒนาระบบ</span>`;
     if (t.status === "Resolved") statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">แก้ไขเสร็จแล้ว</span>`;
     if (t.status === "Closed") statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">ปิดเคสแล้ว</span>`;
 
@@ -461,8 +463,8 @@ function renderAdminTicketsView() {
     if (curAgent) agentFilterEl.value = curAgent;
   }
 
-  const columns = ["Open", "InProgress", "PendingUser", "Resolved", "Closed"];
-  const statusMap = { Open: "Open", InProgress: "In Progress", PendingUser: "Pending User", Resolved: "Resolved", Closed: "Closed" };
+  const columns = ["Open", "InProgress", "PendingUser", "WaitingVendor", "Resolved", "Closed"];
+  const statusMap = { Open: "Open", InProgress: "In Progress", PendingUser: "Pending User", WaitingVendor: "Waiting Vendor", Resolved: "Resolved", Closed: "Closed" };
   const badge = document.getElementById("tabBadgeAdminTickets") || document.getElementById("sidebarBadgeTickets");
   const tbody = document.getElementById("adminTicketTableBody");
 
@@ -493,8 +495,9 @@ function renderAdminTicketsView() {
     const matchP = !p || t.priority === p;
     const matchA = !a || safeLower(t.assigned_agent).includes(a.toLowerCase());
     let matchS = true;
-    if (s === "breached") matchS = t.sla_target < nowTs && t.status !== "Resolved" && t.status !== "Closed";
-    if (s === "on_track") matchS = t.sla_target >= nowTs || t.status === "Resolved" || t.status === "Closed";
+    const isSlaPausedOrDone = t.status === "Waiting Vendor" || t.status === "Resolved" || t.status === "Closed";
+    if (s === "breached") matchS = t.sla_target < nowTs && !isSlaPausedOrDone;
+    if (s === "on_track") matchS = t.sla_target >= nowTs || isSlaPausedOrDone;
     return matchQ && matchCat && matchSys && matchP && matchA && matchS;
   });
 
@@ -584,7 +587,7 @@ function renderAdminTicketsView() {
         <td class="py-2 px-2 text-[11px] text-slate-600 whitespace-nowrap">
           <div class="max-w-[85px] xl:max-w-[140px] 2xl:max-w-none truncate" title="${escapeQuotes(t.assigned_agent || '-')}">${agentShort}</div>
         </td>
-        <td class="py-2 px-1.5 text-center text-[10px] whitespace-nowrap">${t.sla_target < nowTs ? '<span class="text-rose-600 font-bold">⚠️ หลุด</span>' : '<span class="text-emerald-700 font-semibold">✓ ปกติ</span>'}</td>
+        <td class="py-2 px-1.5 text-center text-[10px] whitespace-nowrap">${t.status === "Waiting Vendor" ? '<span class="text-orange-700 font-semibold">⏸️ พัก SLA</span>' : (t.sla_target < nowTs ? '<span class="text-rose-600 font-bold">⚠️ หลุด</span>' : '<span class="text-emerald-700 font-semibold">✓ ปกติ</span>')}</td>
         <td class="py-2 px-2 text-center whitespace-nowrap">
           <button type="button" onclick="event.stopPropagation(); openTicketAdminActionModal('${t.ticket_id}')" class="px-2.5 py-1 bg-tcc-50 text-tcc-700 hover:bg-tcc-100 rounded-lg font-bold text-[11px] border border-tcc-200/70 transition cursor-pointer">จัดการ</button>
         </td>
@@ -1294,4 +1297,218 @@ function runAutoAssignRoundRobin() {
   renderAll();
 }
 
+/* ============================================================================
+ * VENDOR ESCALATION (Admin IT reviews first, never auto-sent from User)
+ * ============================================================================ */
+function buildVendorForwardEmailBody(ticket, systemName) {
+  const attachList = (typeof resolveTicketAttachmentsList === "function")
+    ? resolveTicketAttachmentsList(ticket).filter(a => a && a.url)
+    : [];
+  const attachLines = attachList.length > 0
+    ? attachList.map((a, i) => `  ${i + 1}. ${a.name || "ไฟล์แนบ"}: ${a.url}`).join("\n")
+    : (ticket.attachment_url ? `  1. ${ticket.attachment_name || "ไฟล์แนบ"}: ${ticket.attachment_url}` : "  - ไม่มีไฟล์แนบ");
+
+  return [
+    `เรียน ทีมงานผู้พัฒนาระบบ${systemName ? " (" + systemName + ")" : ""}`,
+    ``,
+    `ฝ่ายเทคโนโลยีสารสนเทศ หอการค้าไทย ขอส่งต่อเคสแจ้งปัญหาเพื่อตรวจสอบและดำเนินการ ดังรายละเอียดต่อไปนี้:`,
+    ``,
+    `รหัสเคส: ${ticket.ticket_id}`,
+    `หัวข้อปัญหา: ${ticket.title || "-"}`,
+    `ระบบที่เกี่ยวข้อง: ${systemName || "-"}`,
+    `ระดับความสำคัญ: ${ticket.priority || "Medium"}`,
+    `วันที่แจ้ง: ${ticket.created_at || "-"}`,
+    `ผู้แจ้ง: ${ticket.reporter_name || "-"} (${ticket.reporter_dept || "-"})`,
+    `อีเมลติดต่อผู้แจ้ง: ${ticket.reporter_contact || "-"}`,
+    ``,
+    `รายละเอียดปัญหา:`,
+    `${ticket.description || "-"}`,
+    ``,
+    `ไฟล์แนบ:`,
+    attachLines,
+    ``,
+    `รบกวนแจ้งผลการตรวจสอบหรือความคืบหน้าโดยตอบกลับอีเมลนี้ (กรุณาคงรหัสเคส [${ticket.ticket_id}] ในหัวข้ออีเมล)`,
+    ``,
+    `ขอแสดงความนับถือ`,
+    `ฝ่ายเทคโนโลยีสารสนเทศ หอการค้าไทย (IT Support Center)`
+  ].join("\n");
+}
+
+function openForwardVendorModal(ticketId) {
+  const user = state.currentUser;
+  const isAdmin = user && (user.role === "admin" || user.role === "superadmin");
+  if (!isAdmin) {
+    return showNotification("เฉพาะเจ้าหน้าที่ไอที (Admin) เท่านั้นที่สามารถส่งต่อเคสไปยังผู้พัฒนาระบบได้", "error");
+  }
+  const ticket = state.tickets.find(t => t.ticket_id === ticketId);
+  if (!ticket) return;
+
+  document.getElementById("forwardVendorTicketId").value = ticket.ticket_id;
+  const labelEl = document.getElementById("forwardVendorTicketLabel");
+  if (labelEl) labelEl.innerText = `[${ticket.ticket_id}] ${ticket.title || ""}`;
+
+  // Populate system dropdown so Admin can verify/correct wrong system selection before forwarding
+  const sysSel = document.getElementById("forwardVendorSystemSelect");
+  if (sysSel) {
+    const systems = Array.from(new Set([...(state.internalSystems || []), ...(ticket.system_name ? [ticket.system_name] : [])])).filter(Boolean);
+    sysSel.innerHTML = '<option value="">-- ไม่ระบุ / เลือกระบบที่เกี่ยวข้อง --</option>' +
+      systems.map(s => `<option value="${escapeQuotes(s)}" ${s === ticket.system_name ? "selected" : ""}>${escapeHtml(s)}</option>`).join("");
+  }
+
+  const chosenSys = sysSel ? sysSel.value : (ticket.system_name || "");
+  const vc = (typeof getVendorContactForSystem === "function") ? getVendorContactForSystem(chosenSys) : { vendorName: "", vendorEmail: "", vendorCc: "" };
+  const toEl = document.getElementById("forwardVendorToInput");
+  const ccEl = document.getElementById("forwardVendorCcInput");
+  const subjEl = document.getElementById("forwardVendorSubjectInput");
+  const bodyEl = document.getElementById("forwardVendorBodyInput");
+  const statusChk = document.getElementById("forwardVendorSetWaitingChk");
+  const hintEl = document.getElementById("forwardVendorContactHint");
+
+  if (toEl) toEl.value = vc.vendorEmail || "";
+  if (ccEl) ccEl.value = [vc.vendorCc, PRIMARY_SENDER_EMAIL].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(", ");
+  if (subjEl) subjEl.value = `[TCC IT] [${ticket.ticket_id}] ${ticket.title || ""}`;
+  if (bodyEl) bodyEl.value = buildVendorForwardEmailBody(ticket, chosenSys);
+  if (statusChk) statusChk.checked = true;
+  if (hintEl) {
+    hintEl.innerText = vc.vendorEmail
+      ? `ดึงอีเมลผู้พัฒนาอัตโนมัติจาก "${chosenSys}" (${vc.vendorName || "Vendor"})`
+      : (chosenSys ? `ยังไม่ได้ตั้งค่าอีเมลผู้พัฒนาสำหรับ "${chosenSys}" — กรอกอีเมลผู้รับได้ด้านล่าง` : "เลือกระบบเพื่อดึงอีเมลผู้พัฒนาอัตโนมัติ หรือกรอกอีเมลผู้รับด้านล่าง");
+  }
+
+  document.getElementById("forwardVendorModal")?.classList.remove("hidden");
+}
+
+function handleForwardVendorSystemChange() {
+  const tid = document.getElementById("forwardVendorTicketId")?.value;
+  const ticket = state.tickets.find(t => t.ticket_id === tid);
+  const chosenSys = document.getElementById("forwardVendorSystemSelect")?.value || "";
+  const vc = (typeof getVendorContactForSystem === "function") ? getVendorContactForSystem(chosenSys) : { vendorName: "", vendorEmail: "", vendorCc: "" };
+  const toEl = document.getElementById("forwardVendorToInput");
+  const ccEl = document.getElementById("forwardVendorCcInput");
+  const bodyEl = document.getElementById("forwardVendorBodyInput");
+  const hintEl = document.getElementById("forwardVendorContactHint");
+
+  if (toEl) toEl.value = vc.vendorEmail || "";
+  if (ccEl) ccEl.value = [vc.vendorCc, PRIMARY_SENDER_EMAIL].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(", ");
+  if (bodyEl && ticket) bodyEl.value = buildVendorForwardEmailBody(ticket, chosenSys);
+  if (hintEl) {
+    hintEl.innerText = vc.vendorEmail
+      ? `ดึงอีเมลผู้พัฒนาอัตโนมัติจาก "${chosenSys}" (${vc.vendorName || "Vendor"})`
+      : (chosenSys ? `ยังไม่ได้ตั้งค่าอีเมลผู้พัฒนาสำหรับ "${chosenSys}" — กรอกอีเมลผู้รับได้ด้านล่าง` : "เลือกระบบเพื่อดึงอีเมลผู้พัฒนาอัตโนมัติ หรือกรอกอีเมลผู้รับด้านล่าง");
+  }
+}
+
+function closeForwardVendorModal() {
+  document.getElementById("forwardVendorModal")?.classList.add("hidden");
+}
+
+async function handleSendForwardVendorEmail(e) {
+  e.preventDefault();
+  const tid = document.getElementById("forwardVendorTicketId")?.value;
+  const ticket = state.tickets.find(t => t.ticket_id === tid);
+  if (!ticket) return;
+
+  const chosenSys = (document.getElementById("forwardVendorSystemSelect")?.value || "").trim();
+  const toRaw = (document.getElementById("forwardVendorToInput")?.value || "").trim();
+  const ccRaw = (document.getElementById("forwardVendorCcInput")?.value || "").trim();
+  const subject = (document.getElementById("forwardVendorSubjectInput")?.value || "").trim();
+  const bodyText = (document.getElementById("forwardVendorBodyInput")?.value || "").trim();
+  const setWaiting = document.getElementById("forwardVendorSetWaitingChk")?.checked !== false;
+
+  const toList = toRaw.split(",").map(s => s.trim()).filter(s => s.includes("@"));
+  const ccList = ccRaw.split(",").map(s => s.trim()).filter(s => s.includes("@"));
+  const allRecipients = Array.from(new Set([...toList, ...ccList]));
+
+  if (toList.length === 0) {
+    return showNotification("กรุณาระบุอีเมลผู้รับ (To) ของผู้พัฒนาระบบให้ถูกต้อง", "warning");
+  }
+
+  const sendBtn = document.getElementById("forwardVendorSubmitBtn");
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.innerText = "⏳ กำลังส่งอีเมล..."; }
+
+  try {
+    const emailPayload = {
+      eventType: "VENDOR_ESCALATION",
+      to: allRecipients,
+      subject,
+      body: bodyText,
+      senderName: (state.emailConfig && state.emailConfig.senderName) || "TCC IT Service & Asset System",
+      senderEmail: PRIMARY_SENDER_EMAIL,
+      replyTo: PRIMARY_SENDER_EMAIL
+    };
+
+    let sendRes = null;
+    if (state.useDemoMode) {
+      sendRes = { status: "success", sent: true, simulated: true, method: "Demo Simulator" };
+    } else if (typeof postEmailToVercelSmtp === "function") {
+      sendRes = await postEmailToVercelSmtp(emailPayload);
+    } else {
+      const headers = { "Content-Type": "application/json" };
+      const authToken = localStorage.getItem(STORAGE_KEY_AUTH_TOKEN) || "";
+      if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+      const resp = await fetch("/api/send-email", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(emailPayload)
+      });
+      sendRes = await resp.json();
+    }
+
+    if (!sendRes || sendRes.status !== "success") {
+      showNotification(`ไม่สามารถส่งอีเมลได้: ${(sendRes && (sendRes.error || sendRes.message)) || "กรุณาตรวจสอบการตั้งค่า SMTP"}`, "error");
+      return;
+    }
+
+    // Update ticket system if Admin corrected it during triage
+    const updates = {};
+    if (chosenSys && chosenSys !== ticket.system_name) {
+      ticket.system_name = chosenSys;
+      updates.system_name = chosenSys;
+    }
+    if (setWaiting) {
+      ticket.status = "Waiting Vendor";
+      ticket.resolved_at = "";
+      updates.status = "Waiting Vendor";
+      updates.resolved_at = "";
+    }
+
+    const senderName = state.currentUser ? state.currentUser.name : "Admin IT";
+    const logMsg = `[ส่งต่อผู้พัฒนาระบบ] ถึง: ${toList.join(", ")}${ccList.length ? " | CC: " + ccList.join(", ") : ""}${chosenSys ? " | ระบบ: " + chosenSys : ""} | หัวข้อ: ${subject}`;
+    const commentObj = {
+      sender: senderName,
+      message: logMsg,
+      time: getLocalTimestamp(0),
+      is_internal: false
+    };
+    (ticket.comments = Array.isArray(ticket.comments) ? ticket.comments : []).push(commentObj);
+    updates.comments = ticket.comments;
+
+    if (typeof recordEmailLog === "function") {
+      recordEmailLog({
+        eventType: "VENDOR_ESCALATION",
+        subject,
+        recipients: allRecipients,
+        status: sendRes.simulated ? "Simulated" : "Sent",
+        method: sendRes.method || "SMTP",
+        summary: `ส่งต่อเคส ${ticket.ticket_id} ให้ผู้พัฒนาระบบ`
+      });
+    }
+
+    await callAPI("updateTicket", { ticketId: ticket.ticket_id, updates }, true);
+    closeForwardVendorModal();
+    renderAll();
+    showNotification(
+      sendRes.simulated
+        ? `จำลองการส่งต่อเคส [${ticket.ticket_id}] ให้ผู้พัฒนาระบบเรียบร้อยแล้ว`
+        : `ส่งต่อเคส [${ticket.ticket_id}] ไปยัง ${toList.join(", ")} เรียบร้อยแล้ว`,
+      "success"
+    );
+  } catch (err) {
+    showNotification(`เกิดข้อผิดพลาดในการส่งอีเมล: ${err.message || err}`, "error");
+  } finally {
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.innerText = "📨 ส่งอีเมลถึงผู้พัฒนาระบบ"; }
+  }
+}
+
 /* KNOWLEDGE BASE FUNCTIONS (Req 5: Single Clean Title Input) */
+

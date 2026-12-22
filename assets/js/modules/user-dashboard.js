@@ -183,7 +183,7 @@ function renderMyDashboard() {
   // Recent tickets
   const recentContainer = document.getElementById("myDashRecentTickets");
   if (recentContainer) {
-    const statusLabel = { "Open": ["เปิดเคส", "bg-blue-100 text-blue-800"], "In Progress": ["กำลังดำเนินการ", "bg-amber-100 text-amber-800"], "Resolved": ["แก้ไขเสร็จแล้ว", "bg-emerald-100 text-emerald-800"], "Closed": ["ปิดเคสแล้ว", "bg-slate-200 text-slate-700"] };
+    const statusLabel = { "Open": ["เปิดเคส", "bg-blue-100 text-blue-800"], "In Progress": ["กำลังดำเนินการ", "bg-amber-100 text-amber-800"], "Pending User": ["รอข้อมูลจากผู้ใช้", "bg-purple-100 text-purple-800"], "Waiting Vendor": ["ส่งต่อผู้พัฒนาระบบ", "bg-orange-100 text-orange-800"], "Resolved": ["แก้ไขเสร็จแล้ว", "bg-emerald-100 text-emerald-800"], "Closed": ["ปิดเคสแล้ว", "bg-slate-200 text-slate-700"] };
     const recent = [...data.tickets].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, 5);
     recentContainer.innerHTML = recent.length === 0
       ? '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีเคสแจ้งซ่อม</p>'

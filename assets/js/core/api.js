@@ -371,6 +371,19 @@ async function refreshData(showToast = false) {
           }
           return t;
         });
+        // Preserve any optimistically-created tickets still awaiting server save confirmation
+        if (state._pendingTickets && typeof state._pendingTickets === "object") {
+          const existingIds = new Set(state.tickets.map(t => String(t.ticket_id || "").trim().toLowerCase()));
+          Object.keys(state._pendingTickets).forEach(pid => {
+            const pTicket = state._pendingTickets[pid];
+            if (!pTicket) { delete state._pendingTickets[pid]; return; }
+            if (existingIds.has(String(pid).trim().toLowerCase())) {
+              delete state._pendingTickets[pid];
+            } else {
+              state.tickets.unshift(pTicket);
+            }
+          });
+        }
       }
       if (Array.isArray(res.knowledgeBase)) {
         state.knowledgeBase = res.knowledgeBase.map(k => {

@@ -207,7 +207,9 @@ async function handleCreateTicketSubmit(e) {
 
   const notifyTicketEmail = document.getElementById("ticketNotifyEmailCheckbox")?.checked !== false;
 
-  // Optimistic UI: update state, cache rich content, reset form, render, and switch tab immediately
+  // Optimistic UI: update state, track pending save so auto-sync won't erase it, cache rich content, reset form
+  if (!state._pendingTickets || typeof state._pendingTickets !== "object") state._pendingTickets = {};
+  state._pendingTickets[ticketNum] = newTicket;
   state.tickets.unshift(newTicket);
   saveTicketRichCache(newTicket);
 
@@ -225,9 +227,46 @@ async function handleCreateTicketSubmit(e) {
   renderAll();
   switchTab('myTicketsTab');
 
+  // Helper: strip inline base64 data:image URIs so initial /api/db POST stays tiny (<4.5MB Vercel limit)
+  const stripDataUrisClient = (str) => {
+    if (!str || typeof str !== "string") return "";
+    return str.replace(/<img\b[^>]*src\s*=\s*["']?data:image\/[^"'>\s]+["']?[^>]*>/gi, "")
+      .replace(/data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+/gi, "");
+  };
+
+  // Step 1: Save ticket metadata to Supabase IMMEDIATELY (no base64, no waiting for Google Drive)
+  const initialPayload = {
+    ...newTicket,
+    description: stripDataUrisClient(newTicket.description),
+    description_html: stripDataUrisClient(newTicket.description_html),
+    attachment_base64: "",
+    attachment_url: "",
+    drive_file_id: "",
+    attachments: draftAttachments.map(a => ({ name: a.name || "", mime: a.mime || "", url: "", drive_file_id: "" }))
+  };
+
+  let createRes = null;
+  try {
+    createRes = await callAPI("createTicket", {
+      ticketData: initialPayload,
+      driveFolderId: state.driveFolderId || "",
+      notifyEmail: notifyTicketEmail
+    }, false);
+  } catch (err) {
+    createRes = { status: "error", message: err && err.message ? err.message : String(err) };
+  }
+
+  if (!createRes || createRes.status !== "success") {
+    const errMsg = (createRes && (createRes.message || createRes.error)) || "ไม่สามารถบันทึกเคสลงฐานข้อมูลได้";
+    showNotification(`❌ บันทึกเคส [${ticketNum}] ไม่สำเร็จ: ${errMsg}`, "error");
+    console.error("[createTicket] failed:", createRes);
+    return;
+  }
+
+  delete state._pendingTickets[ticketNum];
   showNotification(
     draftAttachments.length > 0
-      ? `เปิดเคส [${ticketNum}] พร้อมไฟล์แนบ ${draftAttachments.length} ไฟล์เรียบร้อย (กำลังซิงค์ในพื้นหลัง)`
+      ? `เปิดเคส [${ticketNum}] เรียบร้อยแล้ว (กำลังอัปโหลดไฟล์แนบ ${draftAttachments.length} ไฟล์ในพื้นหลัง)`
       : `เปิดเคส [${ticketNum}] เรียบร้อย บันทึกลงระบบแล้ว`,
     "success"
   );
@@ -251,72 +290,63 @@ async function handleCreateTicketSubmit(e) {
     });
   }
 
-  // Sync inline images, attachments, and ticket to Google Drive & Google Sheets in the background
-  (async () => {
-    try {
-      if (newTicket.description_html && /data:image\//i.test(newTicket.description_html)) {
-        newTicket.description_html = await replaceInlineImagesWithDriveUrls(newTicket.description_html, `${ticketNum}_DESC`, ticketNum);
-      }
+  // Step 2: Upload inline images & file attachments to Google Drive in background, then updateTicket
+  const hasInlineImages = Boolean(newTicket.description_html && /data:image\//i.test(newTicket.description_html));
+  if (hasInlineImages || draftAttachments.length > 0) {
+    (async () => {
+      try {
+        let updatedHtml = newTicket.description_html;
+        if (hasInlineImages) {
+          updatedHtml = await replaceInlineImagesWithDriveUrls(newTicket.description_html, `${ticketNum}_DESC`, ticketNum);
+          newTicket.description_html = updatedHtml;
+        }
 
-      for (let i = 0; i < draftAttachments.length; i++) {
-        const att = draftAttachments[i];
-        if (att.base64 && att.name && !att.drive_file_id) {
-          const driveRes = await uploadFileToGoogleDrive(att.base64, `${ticketNum}_${i + 1}_${att.name}`, "Tickets", ticketNum);
-          if (driveRes && (driveRes.fileId || driveRes.viewUrl)) {
-            const isSimDrive = String(driveRes.fileId || "").startsWith("DRV_");
-            att.drive_file_id = isSimDrive ? "" : (driveRes.fileId || "");
-            att.url = isSimDrive ? "" : (driveRes.viewUrl || "");
-            if (i === 0 && !newTicket.drive_file_id && !isSimDrive) {
-              newTicket.drive_file_id = att.drive_file_id;
-              newTicket.attachment_url = att.url;
+        for (let i = 0; i < draftAttachments.length; i++) {
+          const att = draftAttachments[i];
+          if (att.base64 && att.name && !att.drive_file_id) {
+            const driveRes = await uploadFileToGoogleDrive(att.base64, `${ticketNum}_${i + 1}_${att.name}`, "Tickets", ticketNum);
+            if (driveRes && (driveRes.fileId || driveRes.viewUrl)) {
+              const isSimDrive = String(driveRes.fileId || "").startsWith("DRV_");
+              att.drive_file_id = isSimDrive ? "" : (driveRes.fileId || "");
+              att.url = isSimDrive ? "" : (driveRes.viewUrl || "");
+              if (i === 0 && !newTicket.drive_file_id && !isSimDrive) {
+                newTicket.drive_file_id = att.drive_file_id;
+                newTicket.attachment_url = att.url;
+              }
+              saveAttachmentToCache(ticketNum, att.name, att.base64, driveRes.viewUrl || "", driveRes.fileId || "");
             }
-            saveAttachmentToCache(ticketNum, att.name, att.base64, driveRes.viewUrl || "", driveRes.fileId || "");
           }
         }
+
+        const compactAttachments = draftAttachments.map(a => {
+          const isSimDrive = String(a.drive_file_id || "").startsWith("DRV_");
+          return {
+            name: a.name || "",
+            mime: a.mime || "",
+            url: isSimDrive ? "" : (a.url || ""),
+            drive_file_id: isSimDrive ? "" : (a.drive_file_id || "")
+          };
+        });
+
+        await callAPI("updateTicket", {
+          ticketId: ticketNum,
+          driveFolderId: state.driveFolderId || "",
+          updates: {
+            description_html: stripDataUrisClient(updatedHtml),
+            attachment_url: newTicket.attachment_url || "",
+            drive_file_id: newTicket.drive_file_id || "",
+            attachments: compactAttachments
+          }
+        }, true);
+
+        saveTicketRichCache(newTicket);
+        renderMyTicketsList();
+        renderAdminTicketsView();
+      } catch (bgErr) {
+        console.warn("Background ticket attachment upload warning:", bgErr);
       }
-
-      const compactAttachments = draftAttachments.map(a => {
-        const isSimDrive = String(a.drive_file_id || "").startsWith("DRV_");
-        return {
-          name: a.name || "",
-          mime: a.mime || "",
-          url: isSimDrive ? "" : (a.url || ""),
-          drive_file_id: isSimDrive ? "" : (a.drive_file_id || "")
-        };
-      });
-
-      const isSimMainDrive = String(newTicket.drive_file_id || "").startsWith("DRV_");
-      const ticketPayload = {
-        ...newTicket,
-        attachment_url: isSimMainDrive ? "" : (newTicket.attachment_url || ""),
-        drive_file_id: isSimMainDrive ? "" : (newTicket.drive_file_id || ""),
-        attachment_base64: (!isSimMainDrive && newTicket.drive_file_id) ? "" : newTicket.attachment_base64,
-        attachments: compactAttachments
-      };
-
-      const createRes = await callAPI("createTicket", {
-        ticketData: ticketPayload,
-        driveFolderId: state.driveFolderId || "",
-        notifyEmail: notifyTicketEmail
-      }, true);
-
-      if (createRes && (createRes.drive_view_url || createRes.drive_file_id || createRes.attachment_url)) {
-        newTicket.attachment_url = createRes.drive_view_url || createRes.attachment_url || newTicket.attachment_url;
-        newTicket.drive_file_id = createRes.drive_file_id || newTicket.drive_file_id;
-        if (firstAttach) {
-          firstAttach.url = newTicket.attachment_url;
-          firstAttach.drive_file_id = newTicket.drive_file_id;
-          saveAttachmentToCache(ticketNum, attachName, attachBase64, newTicket.attachment_url, newTicket.drive_file_id);
-        }
-      }
-
-      saveTicketRichCache(newTicket);
-      renderMyTicketsList();
-      renderAdminTicketsView();
-    } catch (bgErr) {
-      console.warn("Background createTicket sync warning:", bgErr);
-    }
-  })();
+    })();
+  }
 }
 
 function renderMyTicketsList() {

@@ -88,7 +88,15 @@ async function callAPI(action, payload = {}, isBackground = false) {
       }
 
       if (!response.ok) {
-        throw new Error(`HTTP Error ${response.status}`);
+        const serverErrMsg = (result && (result.message || result.error)) || `HTTP Error ${response.status}`;
+        if (action !== "getInitialData") {
+          console.error(`[api/db] ${action} failed (${response.status}):`, result || serverErrMsg);
+          if (!isBackground) {
+            showNotification(`ไม่สามารถบันทึกข้อมูลได้ (${response.status}): ${serverErrMsg}`, "error");
+          }
+          return { status: "error", httpStatus: response.status, message: serverErrMsg };
+        }
+        throw new Error(serverErrMsg);
       }
 
       if (result && result.needsSupabaseConfig) {
@@ -101,6 +109,11 @@ async function callAPI(action, payload = {}, isBackground = false) {
     } catch (err) {
       if (action === "login") {
         return { status: "error", code: "NETWORK_ERROR", message: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อเข้าสู่ระบบได้ กรุณาลองใหม่อีกครั้ง" };
+      }
+      if (action === "createTicket" || action === "updateTicket") {
+        const errMsg = (err && err.message) || "ไม่สามารถเชื่อมต่อฐานข้อมูล Supabase ได้";
+        console.error(`[api/db] ${action} error:`, err);
+        return { status: "error", code: "NETWORK_ERROR", message: errMsg };
       }
       console.warn("Supabase (/api/db) connection failed, fallback to local simulator:", err);
       state.isLive = false;

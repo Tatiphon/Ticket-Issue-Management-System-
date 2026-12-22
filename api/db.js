@@ -910,6 +910,11 @@ function cleanCommentList(comments) {
   });
 }
 
+function toNullableTimestamp(val) {
+  const s = String(val ?? "").trim();
+  return s ? s : null;
+}
+
 async function handleCreateTicket(cfg, data) {
   const t = data.ticketData || {};
   const ticketId = String(t.ticket_id || "").trim();
@@ -932,10 +937,10 @@ async function handleCreateTicket(cfg, data) {
       reporter_dept: String(t.reporter_dept || ""),
       reporter_contact: String(t.reporter_contact || ""),
       description: stripInlineDataImages(t.description),
-      created_at: String(t.created_at || getBangkokDateParts().ymdhms),
-      sla_target: String(t.sla_target || ""),
+      created_at: toNullableTimestamp(t.created_at) || getBangkokDateParts().ymdhms,
+      sla_target: toNullableTimestamp(t.sla_target),
       assigned_agent: String(t.assigned_agent || ""),
-      resolved_at: String(t.resolved_at || ""),
+      resolved_at: toNullableTimestamp(t.resolved_at),
       csat_score: parseInt(t.csat_score, 10) || 0,
       csat_feedback: String(t.csat_feedback || ""),
       attachment_name: String(t.attachment_name || ""),
@@ -965,7 +970,7 @@ async function handleUpdateTicket(cfg, data) {
 
   if (u.status !== undefined) patch.status = String(u.status);
   if (u.assigned_agent !== undefined) patch.assigned_agent = String(u.assigned_agent);
-  if (u.resolved_at !== undefined) patch.resolved_at = String(u.resolved_at);
+  if (u.resolved_at !== undefined) patch.resolved_at = toNullableTimestamp(u.resolved_at);
   if (u.csat_score !== undefined) patch.csat_score = parseInt(u.csat_score, 10) || 0;
   if (u.csat_feedback !== undefined) patch.csat_feedback = String(u.csat_feedback);
   if (u.system_name !== undefined) patch.system_name = String(u.system_name);

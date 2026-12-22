@@ -257,6 +257,9 @@ async function handleCreateTicketSubmit(e) {
   }
 
   if (!createRes || createRes.status !== "success") {
+    delete state._pendingTickets[ticketNum];
+    state.tickets = (state.tickets || []).filter(t => t.ticket_id !== ticketNum);
+    renderAll();
     const errMsg = (createRes && (createRes.message || createRes.error)) || "ไม่สามารถบันทึกเคสลงฐานข้อมูลได้";
     showNotification(`❌ บันทึกเคส [${ticketNum}] ไม่สำเร็จ: ${errMsg}`, "error");
     console.error("[createTicket] failed:", createRes);

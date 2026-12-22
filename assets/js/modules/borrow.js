@@ -233,20 +233,23 @@ async function handleBorrowSubmit(e) {
       borrower_dept: deptVal,
       borrower_contact: contactVal,
       borrow_date: bDate,
-      expected_return: rDate
+      expected_return: rDate,
+      trans_status: "Reserved"
     };
     state.activeBorrows.push(newBorrow);
     state.allLogs.unshift({
       ...newBorrow,
       timestamp: getLocalTimestamp(0),
       actual_return: "",
-      trans_status: "Borrowed",
+      trans_status: "Reserved",
       notes: notesVal
     });
   });
 
   syncItemStatuses();
-  showNotification(`บันทึกการยืมสำเร็จ ${state.selectedBorrowItems.length} รายการ (รหัส: ${createdTransIds[0]}${createdTransIds.length > 1 ? ' ถึง ' + createdTransIds[createdTransIds.length - 1] : ''})`, "success");
+  const expDays = getReservationExpiryDays();
+  const expMsg = expDays > 0 ? ` — กรุณากดยืนยันรับอุปกรณ์เมื่อมารับของจริงภายใน ${expDays} วัน` : " — กรุณากดยืนยันรับอุปกรณ์เมื่อมารับของจริง";
+  showNotification(`จองอุปกรณ์สำเร็จ ${state.selectedBorrowItems.length} รายการ (รหัส: ${createdTransIds[0]}${createdTransIds.length > 1 ? ' ถึง ' + createdTransIds[createdTransIds.length - 1] : ''})${expMsg}`, "success");
 
   if (notifyEmail) {
     sendSystemEmailNotification("BORROW_CREATED", {
@@ -286,6 +289,58 @@ async function handleBorrowSubmit(e) {
   switchTab('myBorrowsTab');
 }
 
+function getReservationExpiryDays() {
+  const raw = state.emailConfig && state.emailConfig.reservationExpiryDays;
+  if (raw === undefined || raw === null || raw === "") return 2;
+  const n = parseInt(raw, 10);
+  return (!isNaN(n) && n >= 0) ? n : 2;
+}
+
+function saveReservationExpirySetting() {
+  const input = document.getElementById("reservationExpiryDaysInput");
+  if (!input) return;
+  const days = parseInt(input.value, 10);
+  if (isNaN(days) || days < 0) {
+    return showNotification("กรุณากรอกจำนวนวันเป็นตัวเลข 0 ขึ้นไป (0 = ไม่หมดอายุอัตโนมัติ)", "warning");
+  }
+  if (!state.emailConfig || typeof state.emailConfig !== "object") state.emailConfig = {};
+  state.emailConfig.reservationExpiryDays = days;
+  if (typeof saveEmailConfigToStorage === "function") saveEmailConfigToStorage();
+  if (typeof saveAllEmailSettingsToServer === "function") saveAllEmailSettingsToServer(true);
+  showNotification(
+    days === 0
+      ? "บันทึกตั้งค่า: ปิดการคืนอุปกรณ์ที่จองค้างอัตโนมัติ"
+      : `บันทึกตั้งค่า: หากจองแล้วไม่รับภายใน ${days} วัน ระบบจะคืนอุปกรณ์อัตโนมัติ`,
+    "success"
+  );
+  renderMyBorrowsTable();
+  renderReturnTable();
+}
+
+async function handleConfirmPickupItem(transId, itemName, isAdminOverride = false) {
+  const msg = isAdminOverride
+    ? `ยืนยันรับอุปกรณ์ "${itemName}" แทนผู้ใช้งาน (รหัส: ${transId})?`
+    : `ยืนยันว่าคุณได้รับอุปกรณ์ "${itemName}" จริงแล้ว (รหัส: ${transId})?`;
+  if (!confirm(msg)) return;
+
+  const res = await callAPI("confirmPickup", { transId }, false);
+  if (!res || res.status !== "success") {
+    showNotification((res && res.message) || "ไม่สามารถยืนยันรับอุปกรณ์ได้", "error");
+    return;
+  }
+
+  const ab = (state.activeBorrows || []).find(b => b.trans_id === transId);
+  if (ab) ab.trans_status = "Borrowed";
+  const lg = (state.allLogs || []).find(l => l.trans_id === transId);
+  if (lg) {
+    lg.trans_status = "Borrowed";
+    if (res.notes) lg.notes = res.notes;
+  }
+  syncItemStatuses();
+  renderAll();
+  showNotification(isAdminOverride ? `ยืนยันรับอุปกรณ์แทนผู้ใช้งาน [${transId}] เรียบร้อย` : `ยืนยันรับอุปกรณ์ [${transId}] เรียบร้อยแล้ว`, "success");
+}
+
 function renderMyBorrowsTable() {
   const tbody = document.getElementById("myBorrowsTableBody");
   const badge = document.getElementById("tabBadgeMyBorrows");
@@ -305,8 +360,8 @@ function renderMyBorrowsTable() {
   const subtextEl = document.getElementById("myBorrowsDeptSubtext");
   if (subtextEl) {
     subtextEl.innerHTML = uDept
-      ? `แสดงรายการอุปกรณ์ที่คุณและเพื่อนร่วมสังกัด <b class="text-tcc-700">${uDept}</b> ยืมไว้ เพื่อช่วยกันติดตามกำหนดส่งคืน`
-      : `ตรวจสอบกำหนดส่งคืนและติดตามรายการยืมของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน`;
+      ? `แสดงรายการอุปกรณ์ที่คุณและเพื่อนร่วมสังกัด <b class="text-tcc-700">${uDept}</b> จอง/ยืมไว้ เพื่อช่วยกันติดตามการรับของและกำหนดส่งคืน`
+      : `ตรวจสอบกำหนดส่งคืนและติดตามรายการจอง/ยืมของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน`;
   }
 
   const myBorrows = state.activeBorrows.filter(b => {
@@ -325,21 +380,34 @@ function renderMyBorrowsTable() {
 
   if (badge) badge.innerText = myBorrows.length;
   if (myBorrows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการยืมของคุณหรือในฝ่าย/แผนกเดียวกันในขณะนี้ 🎉</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการจองหรือยืมของคุณในฝ่าย/แผนกเดียวกันในขณะนี้ 🎉</td></tr>';
     return;
   }
 
   const today = getOffsetDate(0);
+  const expDays = getReservationExpiryDays();
+  const isAdmin = user && (user.role === "admin" || user.role === "superadmin");
+
   tbody.innerHTML = myBorrows.map(b => {
     const item = state.items.find(i => i.item_id === b.item_id) || { item_id: b.item_id, item_name: b.item_id };
     const imgInfo = resolveItemImageInfo(item);
-    const isOverdue = b.expected_return && b.expected_return < today;
+    const isReserved = b.trans_status === "Reserved";
+    const isOverdue = !isReserved && b.expected_return && b.expected_return < today;
     const contact = String(b.borrower_contact || "").toLowerCase();
     const bName = String(b.borrower_name || "");
     const isDirectMine = !!user && ((uEmail && contact.includes(uEmail)) || (uName && bName.includes(uName)));
     const ownerPill = isDirectMine
       ? `<span class="inline-block ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-tcc-50 text-tcc-700 border border-tcc-200">ของฉัน</span>`
       : `<span class="inline-block ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">ร่วมฝ่าย</span>`;
+    const statusCell = isReserved
+      ? `<div class="flex flex-col items-center gap-1.5">
+           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">จองแล้ว (รอรับของ)</span>
+           ${expDays > 0 ? `<span class="text-[9px] text-slate-400">รับภายใน ${expDays} วัน</span>` : ''}
+           ${(isDirectMine || isAdmin) ? `<button type="button" onclick="handleConfirmPickupItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}', ${!isDirectMine && isAdmin})" class="px-2.5 py-1 rounded-lg bg-tcc-600 hover:bg-tcc-700 text-white font-bold text-[10px] shadow-2xs transition cursor-pointer whitespace-nowrap">✅ ยืนยันรับอุปกรณ์</button>` : ''}
+         </div>`
+      : (isOverdue
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">เกินกำหนด</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">กำลังยืม</span>');
     return `
       <tr class="hover:bg-slate-50 transition">
         <td class="py-3 px-4 font-mono font-medium text-xs text-slate-700">${b.trans_id}</td>
@@ -357,15 +425,17 @@ function renderMyBorrowsTable() {
         <td class="py-3 px-4"><div class="font-medium text-slate-800">${escapeHtml(b.borrower_name)}${ownerPill}</div><div class="text-[11px] text-slate-500">${escapeHtml(b.borrower_dept)}</div></td>
         <td class="py-3 px-4 text-xs">${b.borrow_date}</td>
         <td class="py-3 px-4 text-xs font-semibold ${isOverdue ? 'text-rose-600' : 'text-slate-700'}">${b.expected_return}</td>
-        <td class="py-3 px-4 text-center">
-          ${isOverdue ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">เกินกำหนด</span>' : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">กำลังยืม</span>'}
-        </td>
+        <td class="py-3 px-4 text-center">${statusCell}</td>
       </tr>
     `;
   }).join("");
 }
 
 function renderReturnTable(filteredList = null) {
+  const expInput = document.getElementById("reservationExpiryDaysInput");
+  if (expInput && document.activeElement !== expInput) {
+    expInput.value = getReservationExpiryDays();
+  }
   const list = filteredList !== null ? filteredList : state.activeBorrows;
   const tbody = document.getElementById("returnTableBody");
   const today = getOffsetDate(0);
@@ -376,14 +446,15 @@ function renderReturnTable(filteredList = null) {
   }
 
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs">ไม่มีรายการค้างส่งคืน 🎉</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs">ไม่มีรายการจองหรือค้างส่งคืน 🎉</td></tr>';
     return;
   }
 
   tbody.innerHTML = list.map(b => {
     const item = state.items.find(i => i.item_id === b.item_id) || { item_id: b.item_id, item_name: b.item_id };
     const imgInfo = resolveItemImageInfo(item);
-    const isOverdue = b.expected_return && b.expected_return < today;
+    const isReserved = b.trans_status === "Reserved";
+    const isOverdue = !isReserved && b.expected_return && b.expected_return < today;
     const isSel = state.selectedReturnTransIds.includes(b.trans_id);
 
     return `
@@ -410,12 +481,17 @@ function renderReturnTable(filteredList = null) {
         <td class="py-2.5 px-2 text-[11px] font-mono text-slate-600 whitespace-nowrap">${b.borrow_date || '-'}</td>
         <td class="py-2.5 px-2 text-[11px] font-mono font-semibold whitespace-nowrap ${isOverdue ? 'text-rose-600' : 'text-slate-700'}">${b.expected_return || '-'}</td>
         <td class="py-2.5 px-2 text-center whitespace-nowrap">
-          ${isOverdue 
-            ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-rose-50 text-rose-700 border border-rose-200/70 font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>เกินกำหนด</span>' 
-            : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-50 text-amber-800 border border-amber-200/70 font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>กำลังยืม</span>'}
+          ${isReserved
+            ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-sky-50 text-sky-800 border border-sky-200 font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>จองแล้ว (รอรับ)</span>'
+            : (isOverdue
+              ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-rose-50 text-rose-700 border border-rose-200/70 font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>เกินกำหนด</span>'
+              : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-50 text-amber-800 border border-amber-200/70 font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>กำลังยืม</span>')}
         </td>
-        <td class="py-2.5 px-2.5 text-right whitespace-nowrap">
-          <button onclick="requestReturnItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-2xs transition whitespace-nowrap cursor-pointer">รับคืน</button>
+        <td class="py-2.5 px-2.5 text-right whitespace-nowrap space-x-1">
+          ${isReserved
+            ? `<button onclick="handleConfirmPickupItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}', true)" class="px-2.5 py-1 rounded-lg bg-tcc-600 hover:bg-tcc-700 text-white font-bold text-[11px] shadow-2xs transition whitespace-nowrap cursor-pointer">✅ รับแทน User</button>
+               <button onclick="requestReturnItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition whitespace-nowrap cursor-pointer">ยกเลิก</button>`
+            : `<button onclick="requestReturnItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-2xs transition whitespace-nowrap cursor-pointer">รับคืน</button>`}
         </td>
       </tr>
     `;

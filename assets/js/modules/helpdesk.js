@@ -1461,7 +1461,8 @@ async function handleSendForwardVendorEmail(e) {
   try {
     const emailPayload = {
       eventType: "VENDOR_ESCALATION",
-      to: allRecipients,
+      to: toList,
+      cc: ccList,
       subject,
       body: bodyText,
       senderName: (state.emailConfig && state.emailConfig.senderName) || "TCC IT Service & Asset System",

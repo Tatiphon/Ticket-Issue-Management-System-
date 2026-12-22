@@ -259,6 +259,10 @@ function simulateBackend(action, data = {}) {
           resolve({ status: "success", simulated: true, mailAuthorized: false, message: "โหมดจำลอง (Demo Mode): ยังไม่ได้เชื่อมต่อ Google Apps Script จริง" });
           break;
         }
+        case "confirmPickup": {
+          resolve({ status: "success", trans_status: "Borrowed", message: "ยืนยันรับอุปกรณ์เรียบร้อยแล้ว (จำลอง)" });
+          break;
+        }
         case "saveEmailSettings": {
           if (data.emailNotifyEnabled !== undefined) {
             state.emailNotifyEnabled = !!data.emailNotifyEnabled;

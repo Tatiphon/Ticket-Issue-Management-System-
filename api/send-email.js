@@ -267,7 +267,8 @@ async function sendViaSingleSmtpEndpoint(endpoint, auth, mail) {
       }
     }
 
-    for (const rcpt of mail.recipients) {
+    const allRcpts = Array.from(new Set([...(mail.toRecipients || mail.recipients || []), ...(mail.ccRecipients || [])]));
+    for (const rcpt of allRcpts) {
       await session.sendCommand(socket, `RCPT TO:<${rcpt}>`, [250, 251]);
     }
 
@@ -279,21 +280,27 @@ async function sendViaSingleSmtpEndpoint(endpoint, auth, mail) {
       .replace(/(.{76})/g, "$1\r\n");
 
     const fromHeader = `${encodeMimeWord(mail.senderName)} <${envelopeFrom}>`;
-    const toHeader = mail.recipients.join(", ");
+    const toHeader = (mail.toRecipients && mail.toRecipients.length > 0 ? mail.toRecipients : (mail.recipients || [])).join(", ");
+    const ccList = Array.isArray(mail.ccRecipients) ? mail.ccRecipients.filter(Boolean) : [];
     const replyToHeader = mail.replyTo || envelopeFrom;
     const subjectHeader = encodeMimeWord(mail.subject);
     const msgId = `<${Date.now()}.${Math.random().toString(36).slice(2)}@thaichamber.or.th>`;
 
-    const mimeMessage = [
+    const headersList = [
       `Date: ${new Date().toUTCString()}`,
       `Message-ID: ${msgId}`,
       `From: ${fromHeader}`,
       `To: ${toHeader}`,
+      ...(ccList.length > 0 ? [`Cc: ${ccList.join(", ")}`] : []),
       `Reply-To: ${replyToHeader}`,
       `Subject: ${subjectHeader}`,
       "MIME-Version: 1.0",
       "Content-Type: text/html; charset=UTF-8",
-      "Content-Transfer-Encoding: base64",
+      "Content-Transfer-Encoding: base64"
+    ];
+
+    const mimeMessage = [
+      ...headersList,
       "",
       htmlBase64,
       "."
@@ -439,26 +446,31 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const rawTo = Array.isArray(body.to || body.recipients)
-    ? (body.to || body.recipients)
-    : String(body.to || body.recipients || "").split(",");
-  const recipients = Array.from(
-    new Set(
-      rawTo
-        .map((r) =>
-          String(r || "")
-            .trim()
-            .toLowerCase()
-            .replace(/@thaichamber\.ro\.th$/i, "@thaichamber.or.th")
-            .replace(/@thaichamber\.ot\.th$/i, "@thaichamber.or.th")
-            .replace(/@thaichamber\.or\.ht$/i, "@thaichamber.or.th")
-        )
-        .filter((r) => r.includes("@") && !isBlockedEmail(r))
-    )
-  );
+  const normalizeEmailList = (rawVal) => {
+    const arr = Array.isArray(rawVal) ? rawVal : String(rawVal || "").split(/[,;]+/);
+    return Array.from(
+      new Set(
+        arr
+          .map((r) =>
+            String(r || "")
+              .trim()
+              .toLowerCase()
+              .replace(/@thaichamber\.ro\.th$/i, "@thaichamber.or.th")
+              .replace(/@thaichamber\.ot\.th$/i, "@thaichamber.or.th")
+              .replace(/@thaichamber\.or\.ht$/i, "@thaichamber.or.th")
+          )
+          .filter((r) => r.includes("@") && !isBlockedEmail(r))
+      )
+    );
+  };
+
+  const toRecipients = normalizeEmailList(body.to || body.recipients);
+  const toSet = new Set(toRecipients);
+  const ccRecipients = normalizeEmailList(body.cc).filter((r) => !toSet.has(r));
+  const recipients = Array.from(new Set([...toRecipients, ...ccRecipients]));
 
   const checkOnly = body.action === "check";
-  if (!checkOnly && recipients.length === 0) {
+  if (!checkOnly && toRecipients.length === 0 && ccRecipients.length === 0) {
     return res.status(200).json({
       status: "error",
       sent: false,
@@ -494,6 +506,8 @@ module.exports = async function handler(req, res) {
           checkOnly,
           fromEmail: senderEmail,
           recipients,
+          toRecipients,
+          ccRecipients,
           subject: body.subject || "[TCC IT Notification]",
           body: body.body || body.summary || "",
           senderName: body.senderName || "TCC IT Service & Asset System",
@@ -510,6 +524,8 @@ module.exports = async function handler(req, res) {
           mxInfo,
           method: `SMTP (${result.host}:${result.port})`,
           recipients,
+          to: toRecipients,
+          cc: ccRecipients,
           remainingQuota: null
         });
       }

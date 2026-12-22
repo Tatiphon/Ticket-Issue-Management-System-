@@ -292,6 +292,21 @@ async function handleGetInitialData(cfg) {
       drive_file_id: String(r.drive_file_id || "")
     }));
 
+  let reservationExpiryDays = 2;
+  for (const r of rawEmailSettings) {
+    if (String(r.setting_key || "").trim() === "emailConfig") {
+      const ec = safeJsonParse(r.json_value, null);
+      if (ec && ec.reservationExpiryDays !== undefined && ec.reservationExpiryDays !== "") {
+        const parsedDays = parseInt(ec.reservationExpiryDays, 10);
+        if (!isNaN(parsedDays) && parsedDays >= 0) reservationExpiryDays = parsedDays;
+      }
+    }
+  }
+
+  const nowParts = getBangkokDateParts();
+  const todayMidnightMs = Date.parse(`${nowParts.ymd}T00:00:00+07:00`);
+  const expiredUpdates = [];
+
   const allLogs = [];
   const activeBorrows = [];
   for (const r of rawLogs) {
@@ -309,8 +324,25 @@ async function handleGetInitialData(cfg) {
       trans_status: String(r.trans_status ?? r.status ?? "Borrowed"),
       notes: String(r.notes || "")
     };
+
+    // Auto-release unpicked reservations older than reservationExpiryDays
+    if (transObj.trans_status === "Reserved" && reservationExpiryDays > 0) {
+      const dateStr = (transObj.borrow_date || "").slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        const reservedMs = Date.parse(`${dateStr}T00:00:00+07:00`);
+        const daysElapsed = Math.floor((todayMidnightMs - reservedMs) / 86400000);
+        if (!isNaN(daysElapsed) && daysElapsed >= reservationExpiryDays) {
+          const expireNote = `[คืนอัตโนมัติ: ไม่มารับอุปกรณ์ภายใน ${reservationExpiryDays} วัน]`;
+          transObj.trans_status = "Expired";
+          transObj.actual_return = nowParts.ymdhms;
+          transObj.notes = transObj.notes ? `${transObj.notes} ${expireNote}` : expireNote;
+          expiredUpdates.push({ trans_id: transObj.trans_id, item_id: transObj.item_id, notes: transObj.notes });
+        }
+      }
+    }
+
     allLogs.push(transObj);
-    if (transObj.trans_status === "Borrowed") {
+    if (transObj.trans_status === "Borrowed" || transObj.trans_status === "Reserved") {
       activeBorrows.push({
         trans_id: transObj.trans_id,
         item_id: transObj.item_id,
@@ -318,9 +350,33 @@ async function handleGetInitialData(cfg) {
         borrower_dept: transObj.borrower_dept,
         borrower_contact: transObj.borrower_contact,
         borrow_date: transObj.borrow_date,
-        expected_return: transObj.expected_return
+        expected_return: transObj.expected_return,
+        trans_status: transObj.trans_status
       });
     }
+  }
+
+  // Persist auto-expired reservations back to Supabase and release items
+  if (expiredUpdates.length > 0) {
+    const activeItemIds = new Set(activeBorrows.map((b) => b.item_id));
+    await Promise.all(expiredUpdates.map(async (eu) => {
+      try {
+        await sbFetch(cfg, `${TABLES.logs}?trans_id=eq.${encodeURIComponent(eu.trans_id)}`, {
+          method: "PATCH",
+          body: { trans_status: "Expired", actual_return: nowParts.ymdhms, notes: eu.notes }
+        });
+        if (!activeItemIds.has(eu.item_id)) {
+          await sbFetch(cfg, `${TABLES.items}?item_id=eq.${encodeURIComponent(eu.item_id)}`, {
+            method: "PATCH",
+            body: { status: "Available" }
+          });
+          const itemObj = items.find((i) => i.item_id === eu.item_id);
+          if (itemObj) itemObj.status = "Available";
+        }
+      } catch (expErr) {
+        console.warn("[api/db] auto-expire reservation error:", eu.trans_id, expErr.message);
+      }
+    }));
   }
 
   const categories = rawCategories
@@ -474,7 +530,7 @@ async function handleBorrowItem(cfg, data) {
     if (!itemId) continue;
     await sbFetch(cfg, `${TABLES.items}?item_id=eq.${encodeURIComponent(itemId)}`, {
       method: "PATCH",
-      body: { status: "Borrowed" }
+      body: { status: "Reserved" }
     });
     const transId = (Array.isArray(data.transIds) && data.transIds[k])
       ? String(data.transIds[k]).trim()
@@ -489,7 +545,7 @@ async function handleBorrowItem(cfg, data) {
       borrow_date: String(data.borrowDate || now.ymd),
       expected_return: String(data.expectedReturn || ""),
       actual_return: "",
-      trans_status: "Borrowed",
+      trans_status: "Reserved",
       notes: String(data.notes || "")
     });
   }
@@ -502,7 +558,49 @@ async function handleBorrowItem(cfg, data) {
     });
   }
 
-  return { status: "success", message: "บันทึกการยืมลง Supabase เรียบร้อย" };
+  return { status: "success", message: "บันทึกการจองอุปกรณ์ลง Supabase เรียบร้อย" };
+}
+
+async function handleConfirmPickup(cfg, data, authUser) {
+  const tid = String(data.transId || "").trim();
+  if (!tid) return { status: "error", message: "No transId provided" };
+
+  const rows = await sbFetchTableSafe(cfg, TABLES.logs, `select=*&trans_id=eq.${encodeURIComponent(tid)}&limit=1`);
+  const logRow = rows[0];
+  if (!logRow) return { status: "error", message: "ไม่พบรายการจองนี้ในระบบ" };
+
+  const isAdmin = authUser && (authUser.role === "admin" || authUser.role === "superadmin");
+  const borrowerEmail = String(logRow.borrower_contact || "").trim().toLowerCase();
+  const callerEmail = String((authUser && authUser.email) || "").trim().toLowerCase();
+  const isOwner = callerEmail && borrowerEmail.includes(callerEmail);
+  if (!isAdmin && !isOwner) {
+    return { status: "error", code: "FORBIDDEN", message: "คุณไม่มีสิทธิ์กดรับอุปกรณ์แทนผู้ใช้งานท่านอื่น" };
+  }
+
+  if (String(logRow.trans_status || "") === "Expired") {
+    return { status: "error", message: "รายการจองนี้หมดอายุแล้ว กรุณาทำรายการจองใหม่อีกครั้ง" };
+  }
+
+  const nowStr = getBangkokDateParts().ymdhms;
+  const actorLabel = isAdmin && !isOwner
+    ? `${authUser.name || callerEmail} (Admin รับแทน)`
+    : (authUser.name || callerEmail);
+  const pickupNote = `[รับอุปกรณ์จริง: ${nowStr} โดย ${actorLabel}]`;
+  const existingNotes = String(logRow.notes || "").trim();
+  const newNotes = existingNotes ? `${existingNotes} ${pickupNote}` : pickupNote;
+
+  await sbFetch(cfg, `${TABLES.logs}?trans_id=eq.${encodeURIComponent(tid)}`, {
+    method: "PATCH",
+    body: { trans_status: "Borrowed", notes: newNotes }
+  });
+  if (logRow.item_id) {
+    await sbFetch(cfg, `${TABLES.items}?item_id=eq.${encodeURIComponent(logRow.item_id)}`, {
+      method: "PATCH",
+      body: { status: "Borrowed" }
+    });
+  }
+
+  return { status: "success", message: "ยืนยันรับอุปกรณ์เรียบร้อยแล้ว", trans_status: "Borrowed", notes: newNotes };
 }
 
 async function handleReturnItem(cfg, data) {
@@ -1364,6 +1462,9 @@ module.exports = async function handler(req, res) {
         break;
       case "borrowItem":
         result = await handleBorrowItem(cfg, data);
+        break;
+      case "confirmPickup":
+        result = await handleConfirmPickup(cfg, data, authUser);
         break;
       case "returnItem":
         result = await handleReturnItem(cfg, data);

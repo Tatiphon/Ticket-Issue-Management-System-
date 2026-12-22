@@ -1483,8 +1483,14 @@
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5 truncate">ตรวจรับคืนอุปกรณ์เข้าคลังสต็อก (รองรับการเลือกรับคืนพร้อมกันหลายรายการ)</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <input type="text" id="searchReturnInput" onkeyup="filterActiveBorrows()" placeholder="ค้นหารหัส, อุปกรณ์, ชื่อผู้ยืม..." class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 w-48 sm:w-64 focus:ring-2 focus:ring-tcc-500 outline-none">
+              <div class="flex items-center gap-2 flex-wrap shrink-0">
+                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-xs">
+                  <span class="text-sky-800 font-semibold whitespace-nowrap">⏱️ จองไม่รับภายใน:</span>
+                  <input type="number" id="reservationExpiryDaysInput" min="0" max="30" value="2" class="w-12 px-1.5 py-0.5 text-center font-bold text-sky-900 bg-white border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-400 outline-none">
+                  <span class="text-sky-800 font-semibold whitespace-nowrap">วัน</span>
+                  <button type="button" onclick="saveReservationExpirySetting()" class="px-2 py-0.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition cursor-pointer">บันทึก</button>
+                </div>
+                <input type="text" id="searchReturnInput" onkeyup="filterActiveBorrows()" placeholder="ค้นหารหัส, อุปกรณ์, ชื่อผู้ยืม..." class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 w-48 sm:w-56 focus:ring-2 focus:ring-tcc-500 outline-none">
               </div>
             </div>
 

@@ -490,7 +490,7 @@ function renderReturnTable(filteredList = null) {
         <td class="py-2.5 px-2.5 text-right whitespace-nowrap space-x-1">
           ${isReserved
             ? `<button onclick="handleConfirmPickupItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}', true)" class="px-2.5 py-1 rounded-lg bg-tcc-600 hover:bg-tcc-700 text-white font-bold text-[11px] shadow-2xs transition whitespace-nowrap cursor-pointer">✅ รับแทน User</button>
-               <button onclick="requestReturnItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition whitespace-nowrap cursor-pointer">ยกเลิก</button>`
+               <button onclick="requestReturnItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}', true)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition whitespace-nowrap cursor-pointer">ยกเลิก</button>`
             : `<button onclick="requestReturnItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-2xs transition whitespace-nowrap cursor-pointer">รับคืน</button>`}
         </td>
       </tr>
@@ -534,20 +534,23 @@ function requestBulkReturn() {
   document.getElementById("btnConfirmReturnAction").onclick = () => doExecuteBulkReturn([...state.selectedReturnTransIds]);
   document.getElementById("returnConfirmModal").classList.remove("hidden");
 }
-function requestReturnItem(tid, name) {
-  document.getElementById("returnConfirmMessage").innerText = `ยืนยันรับคืน "${name}" (รหัส: ${tid})?`;
+function requestReturnItem(tid, name, isCancel = false) {
+  document.getElementById("returnConfirmMessage").innerText = isCancel
+    ? `ยืนยันยกเลิกการจอง/ยืม "${name}" (รหัส: ${tid})?`
+    : `ยืนยันรับคืน "${name}" (รหัส: ${tid})?`;
   const chk = document.getElementById("returnConfirmNotifyEmail");
   if (chk) chk.checked = state.emailNotifyEnabled !== false;
-  document.getElementById("btnConfirmReturnAction").onclick = () => doExecuteBulkReturn([tid]);
+  document.getElementById("btnConfirmReturnAction").onclick = () => doExecuteBulkReturn([tid], isCancel);
   document.getElementById("returnConfirmModal").classList.remove("hidden");
 }
 function closeReturnConfirmModal() { document.getElementById("returnConfirmModal").classList.add("hidden"); }
 
-function doExecuteBulkReturn(transIds) {
+function doExecuteBulkReturn(transIds, isCancel = false) {
   const notifyEmail = document.getElementById("returnConfirmNotifyEmail")?.checked !== false;
   closeReturnConfirmModal();
   const now = getLocalTimestamp(0);
   const returnedDetails = [];
+  const nextStatus = isCancel ? "Cancelled" : "Returned";
 
   transIds.forEach(tid => {
     const bIdx = state.activeBorrows.findIndex(b => b.trans_id === tid);
@@ -561,7 +564,7 @@ function doExecuteBulkReturn(transIds) {
     const log = state.allLogs.find(l => l.trans_id === tid);
     if (log) {
       log.actual_return = now;
-      log.trans_status = "Returned";
+      log.trans_status = nextStatus;
       if (!bRecord) bRecord = log;
     }
     if (bRecord) {
@@ -577,12 +580,12 @@ function doExecuteBulkReturn(transIds) {
   });
   syncItemStatuses();
   clearReturnSelections();
-  showNotification(`รับคืนอุปกรณ์เรียบร้อยแล้ว`, "success");
+  showNotification(isCancel ? `ยกเลิกการจอง/ยืมอุปกรณ์เรียบร้อยแล้ว` : `รับคืนอุปกรณ์เรียบร้อยแล้ว`, isCancel ? "info" : "success");
   renderAll();
 
   if (notifyEmail && returnedDetails.length > 0) {
     const first = returnedDetails[0];
-    sendSystemEmailNotification("BORROW_RETURNED", {
+    sendSystemEmailNotification(isCancel ? "BORROW_CANCELLED" : "BORROW_RETURNED", {
       transIds: transIds,
       itemNames: returnedDetails.map(d => d.item_label),
       borrowerName: first.borrower_name,
@@ -592,7 +595,7 @@ function doExecuteBulkReturn(transIds) {
     });
   }
 
-  callAPI("returnItem", { transIds, notifyEmail }, true);
+  callAPI("returnItem", { transIds, notifyEmail, isCancel }, true);
 }
 
 function runAiEquipmentRecommendation() {

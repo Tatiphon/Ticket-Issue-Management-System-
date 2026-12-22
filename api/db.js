@@ -618,7 +618,7 @@ async function handleReturnItem(cfg, data) {
       {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
-        body: { trans_status: "Returned", actual_return: nowStr }
+        body: { trans_status: data.isCancel ? "Cancelled" : "Returned", actual_return: nowStr }
       }
     );
     if (Array.isArray(updatedLogs)) {

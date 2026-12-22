@@ -67,6 +67,24 @@ const DEFAULT_EMAIL_TEMPLATES = {
       timestamp: getLocalTimestamp(0)
     }
   },
+  BORROW_CANCELLED: {
+    key: "BORROW_CANCELLED",
+    title: "ยกเลิกการจอง/ยืมอุปกรณ์ (Borrow Cancelled)",
+    group: "borrow",
+    enabled: true,
+    subject: "[TCC IT Asset] ยกเลิกการจอง/ยืมอุปกรณ์ ({{trans_id}})",
+    body: "เรียน คุณ{{borrower_name}} ({{borrower_dept}})\n\nฝ่ายเทคโนโลยีสารสนเทศขอแจ้งให้ทราบว่ารายการจอง/ยืมอุปกรณ์ของท่านถูกยกเลิกแล้ว:\n• รหัสธุรกรรม: {{trans_id}}\n• รายการอุปกรณ์: {{item_names}}\n• วัน-เวลาที่ยกเลิก: {{actual_return}}\n\nหากท่านยังต้องการใช้งานอุปกรณ์ดังกล่าว กรุณาทำรายการจองใหม่อีกครั้งในระบบ หรือติดต่อฝ่ายเทคโนโลยีสารสนเทศครับ/ค่ะ",
+    variables: ["{{trans_id}}", "{{item_names}}", "{{borrower_name}}", "{{borrower_dept}}", "{{borrower_contact}}", "{{actual_return}}", "{{timestamp}}"],
+    sampleData: {
+      trans_id: "ITB-2026-11-01-0001",
+      item_names: "[IT-001] Dell Latitude 5430 (i7/16GB)",
+      borrower_name: "สมชาย ใจดี",
+      borrower_dept: "ฝ่ายการเงินและการบัญชี",
+      borrower_contact: "somchai.user@thaichamber.or.th",
+      actual_return: getLocalTimestamp(0),
+      timestamp: getLocalTimestamp(0)
+    }
+  },
   BORROW_UPDATED: {
     key: "BORROW_UPDATED",
     title: "แก้ไข / อัปเดตรายการยืม-คืน (Borrow Updated)",
@@ -1031,6 +1049,7 @@ function renderEmailLogsList() {
   const typeBadgeMap = {
     BORROW_CREATED: { label: "📝 ยืมอุปกรณ์", cls: "bg-tcc-50 text-tcc-700 border-tcc-200" },
     BORROW_RETURNED: { label: "✅ คืนอุปกรณ์", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    BORROW_CANCELLED: { label: "🚫 ยกเลิกการจอง/ยืม", cls: "bg-rose-50 text-rose-700 border-rose-200" },
     BORROW_UPDATED: { label: "🔄 อัปเดตการยืม", cls: "bg-amber-50 text-amber-800 border-amber-200" },
     TICKET_CREATED: { label: "🛠️ เปิดเคสใหม่", cls: "bg-rose-50 text-rose-700 border-rose-200" },
     TICKET_UPDATED: { label: "🔔 อัปเดตสถานะเคส", cls: "bg-purple-50 text-purple-700 border-purple-200" },
@@ -1337,7 +1356,7 @@ function renderEmailTemplateEventList() {
   const tpls = state.emailTemplates || DEFAULT_EMAIL_TEMPLATES;
   const selectedKey = state.selectedEmailTemplateEvent || "BORROW_CREATED";
   const eventOrder = [
-    "BORROW_CREATED", "BORROW_RETURNED", "BORROW_UPDATED",
+    "BORROW_CREATED", "BORROW_RETURNED", "BORROW_CANCELLED", "BORROW_UPDATED",
     "TICKET_CREATED", "TICKET_UPDATED", "TICKET_ASSIGNED", "TICKET_COMMENT"
   ];
 

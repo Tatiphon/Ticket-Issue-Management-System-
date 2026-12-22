@@ -915,6 +915,38 @@ function toNullableTimestamp(val) {
   return s ? s : null;
 }
 
+function extractMissingColumnFromError(err) {
+  const msg = String((err && err.message) || "");
+  const m = msg.match(/Could not find the '([^']+)' column/i);
+  return m ? m[1] : null;
+}
+
+async function sbWriteStripMissingColumns(cfg, path, options = {}, maxRetries = 5) {
+  let body = options.body;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await sbFetch(cfg, path, { ...options, body });
+    } catch (err) {
+      const missingCol = extractMissingColumnFromError(err);
+      if (!missingCol || attempt === maxRetries) throw err;
+      if (Array.isArray(body)) {
+        body = body.map((row) => {
+          const copy = { ...row };
+          delete copy[missingCol];
+          return copy;
+        });
+      } else if (body && typeof body === "object") {
+        const copy = { ...body };
+        delete copy[missingCol];
+        body = copy;
+      } else {
+        throw err;
+      }
+      console.warn(`[api/db] Stripping missing column "${missingCol}" on ${path} and retrying`);
+    }
+  }
+}
+
 async function handleCreateTicket(cfg, data) {
   const t = data.ticketData || {};
   const ticketId = String(t.ticket_id || "").trim();
@@ -924,7 +956,7 @@ async function handleCreateTicket(cfg, data) {
   const attachments = cleanAttachmentList(t.attachments);
   const comments = cleanCommentList(t.comments);
 
-  await sbFetch(cfg, `${TABLES.tickets}?on_conflict=ticket_id`, {
+  await sbWriteStripMissingColumns(cfg, `${TABLES.tickets}?on_conflict=ticket_id`, {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates" },
     body: [{
@@ -990,7 +1022,7 @@ async function handleUpdateTicket(cfg, data) {
   }
 
   if (Object.keys(patch).length > 0) {
-    await sbFetch(cfg, `${TABLES.tickets}?ticket_id=eq.${encodeURIComponent(tid)}`, {
+    await sbWriteStripMissingColumns(cfg, `${TABLES.tickets}?ticket_id=eq.${encodeURIComponent(tid)}`, {
       method: "PATCH",
       body: patch
     });

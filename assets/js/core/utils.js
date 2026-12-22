@@ -71,6 +71,15 @@ function getLocalTimestamp(offsetHours = 0) {
   return `${year}-${month}-${day} ${hours}:${mins}`;
 }
 
+/* Format ISO/TIMESTAMPTZ string like "2026-12-22T14:25:00+00:00" to clean "2026-12-22 14:25" */
+function formatTicketDateTime(val) {
+  const s = String(val ?? "").trim();
+  if (!s) return "";
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i);
+  if (m) return `${m[1]} ${m[2]}`;
+  return s.replace("T", " ").replace(/:00\+00:00$/i, "").replace(/(\.\d+)?Z$/i, "");
+}
+
 /* Null-safe lowercase: data from Google Sheets may have empty/undefined/numeric cells */
 function safeLower(v) {
   return (v === undefined || v === null) ? "" : String(v).toLowerCase();

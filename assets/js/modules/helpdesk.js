@@ -429,9 +429,9 @@ function renderMyTicketsList() {
           </div>
           <p class="text-xs text-slate-500 line-clamp-1">${t.description}</p>
           <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>📅 วันที่เปิดเคส: <b class="font-mono text-slate-600">${t.created_at || '-'}</b></span>
+            <span>📅 วันที่เปิดเคส: <b class="font-mono text-slate-600">${formatTicketDateTime(t.created_at) || '-'}</b></span>
             <span>•</span>
-            <span>✅ วันที่ปิดเคส: ${t.resolved_at ? `<b class="font-mono text-emerald-700">${t.resolved_at}</b>` : '<span class="text-slate-400">รอดำเนินการ</span>'}</span>
+            <span>✅ วันที่ปิดเคส: ${t.resolved_at ? `<b class="font-mono text-emerald-700">${formatTicketDateTime(t.resolved_at)}</b>` : '<span class="text-slate-400">รอดำเนินการ</span>'}</span>
             <span>•</span>
             <span>ผู้รับผิดชอบ: ${t.assigned_agent}</span>
           </div>
@@ -556,7 +556,7 @@ function renderAdminTicketsView() {
           const hasAttach = attachList.length > 0;
           const isDone = (t.status === "Resolved" || t.status === "Closed") && Boolean(t.resolved_at);
           const closedDateBadge = isDone || t.resolved_at
-            ? `<span class="font-mono font-bold text-emerald-700">${t.resolved_at}</span>`
+            ? `<span class="font-mono font-bold text-emerald-700">${formatTicketDateTime(t.resolved_at)}</span>`
             : `<span class="text-slate-400">รอดำเนินการ</span>`;
           return `
             <div onclick="openTicketDetailModal('${t.ticket_id}')" class="p-3 bg-white rounded-xl border border-slate-200 hover:border-tcc-400 cursor-pointer shadow-sm transition space-y-2">
@@ -572,7 +572,7 @@ function renderAdminTicketsView() {
               <div class="p-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[10px] space-y-0.5">
                 <div class="flex items-center justify-between gap-1 text-slate-600">
                   <span class="font-semibold text-slate-500">📅 วันที่เปิดเคส:</span>
-                  <span class="font-mono font-semibold text-slate-700">${t.created_at || '-'}</span>
+                  <span class="font-mono font-semibold text-slate-700">${formatTicketDateTime(t.created_at) || '-'}</span>
                 </div>
                 <div class="flex items-center justify-between gap-1">
                   <span class="font-semibold text-slate-500">✅ วันที่ปิดเคส:</span>
@@ -601,11 +601,11 @@ function renderAdminTicketsView() {
         ? `<span class="inline-block max-w-[140px] xl:max-w-[200px] truncate px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-semibold text-[10px]" title="${escapeQuotes(t.system_name)}">🌐 ${t.system_name}</span>`
         : `<span class="text-slate-400">-</span>`;
       const closedCellHtml = t.resolved_at
-        ? `<span class="text-emerald-700 font-semibold">${t.resolved_at}</span>`
+        ? `<span class="text-emerald-700 font-semibold">${formatTicketDateTime(t.resolved_at)}</span>`
         : `<span class="font-sans text-slate-400">รอดำเนินการ</span>`;
       return `
       <tr onclick="openTicketDetailModal('${t.ticket_id}')" class="hover:bg-sky-50/70 cursor-pointer transition whitespace-nowrap" title="คลิกเพื่อดูรายละเอียดและจัดการเคส">
-        <td class="py-2 px-2 font-mono font-bold text-[11px] text-tcc-700 whitespace-nowrap" title="วันที่เปิดเคส: ${escapeQuotes(t.created_at || '-')}">${t.ticket_id}</td>
+        <td class="py-2 px-2 font-mono font-bold text-[11px] text-tcc-700 whitespace-nowrap" title="วันที่เปิดเคส: ${escapeQuotes(formatTicketDateTime(t.created_at) || '-')}">${t.ticket_id}</td>
         <td class="py-2 px-2 font-medium text-slate-900 whitespace-nowrap">
           <div class="max-w-[140px] xl:max-w-[240px] 2xl:max-w-[340px] truncate" title="${escapeQuotes(t.title + ' (' + catOrSys + ')')}">${escapeHtml(t.title)}</div>
         </td>
@@ -613,7 +613,7 @@ function renderAdminTicketsView() {
         <td class="py-2 px-2 whitespace-nowrap">
           <div class="max-w-[110px] xl:max-w-[180px] 2xl:max-w-[260px] truncate text-slate-700" title="${escapeQuotes((t.reporter_name || '-') + ' • ' + (t.reporter_dept || '-'))}">${t.reporter_name || '-'} <span class="text-slate-400 text-[10px]">(${t.reporter_dept || '-'})</span></div>
         </td>
-        <td class="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">${t.created_at || '-'}</td>
+        <td class="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">${formatTicketDateTime(t.created_at) || '-'}</td>
         <td class="py-2 px-2 font-mono text-[11px] whitespace-nowrap">${closedCellHtml}</td>
         <td class="py-2 px-1.5 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">${t.priority}</span></td>
         <td class="py-2 px-1.5 text-center font-bold text-[11px] whitespace-nowrap">${t.status}</td>
@@ -642,8 +642,8 @@ function openTicketDetailModal(ticketId) {
   document.getElementById("detailTicketNumber").innerText = ticket.ticket_id;
   document.getElementById("detailTicketTitle").innerText = ticket.title;
   const sysInfo = ticket.system_name ? ` • ระบบ: ${ticket.system_name}` : ` • หมวด: ${ticket.category || '-'}`;
-  const closedMeta = ticket.resolved_at ? ` • วันที่ปิดเคส: ${ticket.resolved_at}` : "";
-  document.getElementById("detailTicketMeta").innerText = `ผู้แจ้ง: ${ticket.reporter_name} (${ticket.reporter_dept})${sysInfo} • วันที่เปิดเคส: ${ticket.created_at || '-'}${closedMeta}`;
+  const closedMeta = ticket.resolved_at ? ` • วันที่ปิดเคส: ${formatTicketDateTime(ticket.resolved_at)}` : "";
+  document.getElementById("detailTicketMeta").innerText = `ผู้แจ้ง: ${ticket.reporter_name} (${ticket.reporter_dept})${sysInfo} • วันที่เปิดเคส: ${formatTicketDateTime(ticket.created_at) || '-'}${closedMeta}`;
   const descEl = document.getElementById("detailTicketDesc");
   if (descEl) {
     if (ticket.description_html) {
@@ -654,13 +654,13 @@ function openTicketDetailModal(ticketId) {
   }
   document.getElementById("detailTicketPriorityBadge").innerText = ticket.priority;
   document.getElementById("detailTicketStatusBadge").innerText = ticket.status;
-  document.getElementById("detailTicketSlaBadge").innerText = `${ticket.sla_target} น.`;
+  document.getElementById("detailTicketSlaBadge").innerText = `${formatTicketDateTime(ticket.sla_target)} น.`;
   const detailCreatedEl = document.getElementById("detailTicketCreatedAt");
-  if (detailCreatedEl) detailCreatedEl.innerText = ticket.created_at || "-";
+  if (detailCreatedEl) detailCreatedEl.innerText = formatTicketDateTime(ticket.created_at) || "-";
   const detailResolvedEl = document.getElementById("detailTicketResolvedAt");
   if (detailResolvedEl) {
     if (ticket.resolved_at) {
-      detailResolvedEl.innerText = ticket.resolved_at;
+      detailResolvedEl.innerText = formatTicketDateTime(ticket.resolved_at);
       detailResolvedEl.className = "font-mono font-bold text-emerald-700";
     } else {
       detailResolvedEl.innerText = "รอดำเนินการ";
@@ -1178,11 +1178,11 @@ function openTicketAdminActionModal(ticketId) {
   document.getElementById("adminActionTicketNumber").innerText = `รหัสเคส: ${ticket.ticket_id} - ${ticket.title}`;
   document.getElementById("adminActionStatus").value = ticket.status;
   const createdEl = document.getElementById("adminActionCreatedAt");
-  if (createdEl) createdEl.innerText = ticket.created_at || "-";
+  if (createdEl) createdEl.innerText = formatTicketDateTime(ticket.created_at) || "-";
   const resolvedEl = document.getElementById("adminActionResolvedAt");
   if (resolvedEl) {
     if (ticket.resolved_at) {
-      resolvedEl.innerText = ticket.resolved_at;
+      resolvedEl.innerText = formatTicketDateTime(ticket.resolved_at);
       resolvedEl.className = "font-mono font-bold text-emerald-700";
     } else {
       resolvedEl.innerText = "รอดำเนินการ";
@@ -1350,7 +1350,7 @@ function buildVendorForwardEmailBody(ticket, systemName) {
     `หัวข้อปัญหา: ${ticket.title || "-"}`,
     `ระบบที่เกี่ยวข้อง: ${systemName || "-"}`,
     `ระดับความสำคัญ: ${ticket.priority || "Medium"}`,
-    `วันที่แจ้ง: ${ticket.created_at || "-"}`,
+    `วันที่แจ้ง: ${formatTicketDateTime(ticket.created_at) || "-"}`,
     `ผู้แจ้ง: ${ticket.reporter_name || "-"} (${ticket.reporter_dept || "-"})`,
     `อีเมลติดต่อผู้แจ้ง: ${ticket.reporter_contact || "-"}`,
     ``,

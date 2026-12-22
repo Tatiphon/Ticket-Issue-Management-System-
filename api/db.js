@@ -569,15 +569,38 @@ async function handleConfirmPickup(cfg, data, authUser) {
   const logRow = rows[0];
   if (!logRow) return { status: "error", message: "ไม่พบรายการจองนี้ในระบบ" };
 
+  const normalizeContact = (raw) =>
+    String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/@thaichamber\.ro\.th\b/g, "@thaichamber.or.th")
+      .replace(/@thaichamber\.ot\.th\b/g, "@thaichamber.or.th")
+      .replace(/@thaichamber\.or\.ht\b/g, "@thaichamber.or.th");
+  const normalizeName = (raw) => String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
+
   const isAdmin = authUser && (authUser.role === "admin" || authUser.role === "superadmin");
-  const borrowerEmail = String(logRow.borrower_contact || "").trim().toLowerCase();
-  const callerEmail = String((authUser && authUser.email) || "").trim().toLowerCase();
-  const isOwner = callerEmail && borrowerEmail.includes(callerEmail);
+  const borrowerContact = normalizeContact(logRow.borrower_contact ?? logRow.contact ?? "");
+  const callerEmail = normalizeContact(authUser && authUser.email);
+  const borrowerName = normalizeName(logRow.borrower_name);
+  const callerName = normalizeName(authUser && authUser.name);
+  const callerFullName = normalizeName(
+    authUser ? [authUser.first_name, authUser.last_name].filter(Boolean).join(" ") : ""
+  );
+
+  const emailMatched = Boolean(callerEmail && borrowerContact && borrowerContact.includes(callerEmail));
+  const nameMatched = Boolean(
+    borrowerName && (
+      (callerName && (borrowerName === callerName || (callerName.length >= 2 && borrowerName.includes(callerName)))) ||
+      (callerFullName && (borrowerName === callerFullName || (callerFullName.length >= 2 && borrowerName.includes(callerFullName))))
+    )
+  );
+  const isOwner = emailMatched || nameMatched;
   if (!isAdmin && !isOwner) {
     return { status: "error", code: "FORBIDDEN", message: "คุณไม่มีสิทธิ์กดรับอุปกรณ์แทนผู้ใช้งานท่านอื่น" };
   }
 
-  if (String(logRow.trans_status || "") === "Expired") {
+  const transStatus = String(logRow.trans_status ?? logRow.status ?? "");
+  if (transStatus === "Expired") {
     return { status: "error", message: "รายการจองนี้หมดอายุแล้ว กรุณาทำรายการจองใหม่อีกครั้ง" };
   }
 

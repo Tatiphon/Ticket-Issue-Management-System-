@@ -107,6 +107,11 @@ input[type="date"]::-webkit-datetime-edit-fields-wrapper {
   left: 16px !important;
   right: 16px !important;
 }
+.ql-editor.is-composing::before,
+.ql-editor.has-typed-content::before {
+  content: none !important;
+  display: none !important;
+}
 .quill-compact .ql-editor,
 .tcc-quill-compact .ql-editor {
   min-height: 110px;

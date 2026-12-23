@@ -102,12 +102,46 @@ function initQuillEditor(editorId, options = {}) {
     }, true);
   }
 
+  // Fix Android IME (Thai/CJK) placeholder overlap: hide placeholder immediately
+  // during composition and whenever text or media exists in the editor root.
+  if (q.root) {
+    const syncPlaceholder = () => updateQuillPlaceholderState(q);
+    q.root.addEventListener("compositionstart", () => {
+      q.root.classList.add("is-composing");
+      q.root.classList.remove("ql-blank");
+    });
+    q.root.addEventListener("compositionupdate", () => {
+      q.root.classList.add("is-composing");
+      syncPlaceholder();
+    });
+    q.root.addEventListener("compositionend", () => {
+      q.root.classList.remove("is-composing");
+      syncPlaceholder();
+      setTimeout(syncPlaceholder, 0);
+    });
+    q.root.addEventListener("input", syncPlaceholder);
+    q.root.addEventListener("paste", () => setTimeout(syncPlaceholder, 0));
+  }
+
   q.on("text-change", () => {
+    updateQuillPlaceholderState(q);
     syncEditorToBackingInput(editorId);
   });
 
+  updateQuillPlaceholderState(q);
   quillEditors[editorId] = q;
   return q;
+}
+
+function updateQuillPlaceholderState(q) {
+  if (!q || !q.root) return;
+  const text = (q.root.textContent || "").replace(/\u200B/g, "").replace(/\uFEFF/g, "");
+  const hasMedia = Boolean(q.root.querySelector("img, video, iframe"));
+  const hasContent = text.length > 0 || hasMedia;
+  q.root.classList.toggle("has-typed-content", hasContent);
+  if (hasContent) {
+    q.root.classList.remove("ql-blank");
+  }
 }
 
 function initAllStaticQuillEditors() {
@@ -155,6 +189,7 @@ function setRichEditorContent(editorId, htmlOrText = "", isHtml = false) {
     } else {
       q.setText(raw);
     }
+    updateQuillPlaceholderState(q);
     syncEditorToBackingInput(editorId);
     return;
   }

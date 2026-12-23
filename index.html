@@ -851,13 +851,31 @@
         <!-- ============================================================== -->
         <div id="tabContent-myBorrowsTab" class="tab-content hidden w-full">
           <div class="w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 mb-4">
-              <div>
-                <h2 class="text-base sm:text-lg font-bold text-slate-900">รายการอุปกรณ์ที่ฉันและฝ่าย/แผนกยืมไว้</h2>
-                <p id="myBorrowsDeptSubtext" class="text-xs text-slate-500">ตรวจสอบกำหนดส่งคืนและติดตามรายการยืมของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน</p>
+            <div class="flex flex-col gap-3 pb-4 border-b border-slate-100 mb-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-base sm:text-lg font-bold text-slate-900">รายการและประวัติการยืม-คืนอุปกรณ์ของฉันและฝ่าย/แผนก</h2>
+                  <p id="myBorrowsDeptSubtext" class="text-xs text-slate-500">ตรวจสอบกำหนดส่งคืนและประวัติการยืม-คืนอุปกรณ์ของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="myBorrowsStatusFilter" onchange="renderMyBorrowsTable()" class="hidden px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-tcc-500 outline-none">
+                    <option value="">ทุกสถานะ</option>
+                    <option value="Reserved">จองแล้ว (รอรับของ)</option>
+                    <option value="Borrowed">กำลังยืม</option>
+                    <option value="Returned">คืนแล้ว</option>
+                    <option value="Cancelled">ยกเลิก</option>
+                    <option value="Expired">หมดอายุ (คืนอัตโนมัติ)</option>
+                  </select>
+                  <input type="text" id="searchMyBorrowsInput" onkeyup="renderMyBorrowsTable()" placeholder="ค้นหารหัส, อุปกรณ์, หรือชื่อผู้ยืม..." class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-tcc-500 outline-none">
+                </div>
               </div>
-              <div class="flex items-center gap-2">
-                <input type="text" id="searchMyBorrowsInput" onkeyup="renderMyBorrowsTable()" placeholder="ค้นหารหัส, อุปกรณ์, หรือชื่อผู้ยืม..." class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-tcc-500 outline-none">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btnMyBorrowsViewActive" onclick="setMyBorrowsViewMode('active')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-tcc-600 text-white shadow-sm transition cursor-pointer">
+                  กำลังจอง / ยืมอยู่ <span id="myBorrowsActiveCount" class="ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]">0</span>
+                </button>
+                <button type="button" id="btnMyBorrowsViewHistory" onclick="setMyBorrowsViewMode('history')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
+                  ประวัติยืม-คืนของฝ่าย <span id="myBorrowsHistoryCount" class="ml-1 px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px]">0</span>
+                </button>
               </div>
             </div>
 
@@ -870,6 +888,7 @@
                     <th class="py-3 px-4 font-semibold">ผู้ยืม / แผนก</th>
                     <th class="py-3 px-4 font-semibold">วันที่ยืม</th>
                     <th class="py-3 px-4 font-semibold">กำหนดคืน</th>
+                    <th id="myBorrowsActualReturnHeader" class="hidden py-3 px-4 font-semibold">วันที่คืนจริง</th>
                     <th class="py-3 px-4 font-semibold text-center">สถานะ</th>
                   </tr>
                 </thead>

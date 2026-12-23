@@ -341,46 +341,115 @@ async function handleConfirmPickupItem(transId, itemName, isAdminOverride = fals
   showNotification(isAdminOverride ? `ยืนยันรับอุปกรณ์แทนผู้ใช้งาน [${transId}] เรียบร้อย` : `ยืนยันรับอุปกรณ์ [${transId}] เรียบร้อยแล้ว`, "success");
 }
 
+let myBorrowsViewMode = "active";
+
+function setMyBorrowsViewMode(mode) {
+  myBorrowsViewMode = mode === "history" ? "history" : "active";
+  const btnActive = document.getElementById("btnMyBorrowsViewActive");
+  const btnHistory = document.getElementById("btnMyBorrowsViewHistory");
+  const activeCount = document.getElementById("myBorrowsActiveCount");
+  const historyCount = document.getElementById("myBorrowsHistoryCount");
+  const statusFilter = document.getElementById("myBorrowsStatusFilter");
+  const actualRetHeader = document.getElementById("myBorrowsActualReturnHeader");
+
+  const isHistory = myBorrowsViewMode === "history";
+  if (btnActive) {
+    btnActive.className = isHistory
+      ? "px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+      : "px-3 py-1.5 rounded-xl text-xs font-bold bg-tcc-600 text-white shadow-sm transition cursor-pointer";
+  }
+  if (btnHistory) {
+    btnHistory.className = isHistory
+      ? "px-3 py-1.5 rounded-xl text-xs font-bold bg-tcc-600 text-white shadow-sm transition cursor-pointer"
+      : "px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer";
+  }
+  if (activeCount) {
+    activeCount.className = isHistory
+      ? "ml-1 px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px]"
+      : "ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]";
+  }
+  if (historyCount) {
+    historyCount.className = isHistory
+      ? "ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]"
+      : "ml-1 px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px]";
+  }
+  if (statusFilter) statusFilter.classList.toggle("hidden", !isHistory);
+  if (actualRetHeader) actualRetHeader.classList.toggle("hidden", !isHistory);
+  renderMyBorrowsTable();
+}
+
 function renderMyBorrowsTable() {
   const tbody = document.getElementById("myBorrowsTableBody");
   const badge = document.getElementById("tabBadgeMyBorrows");
+  const activeCountEl = document.getElementById("myBorrowsActiveCount");
+  const historyCountEl = document.getElementById("myBorrowsHistoryCount");
+  const isHistory = myBorrowsViewMode === "history";
+  const colSpan = isHistory ? 7 : 6;
   if (!tbody) return;
   if (state.isInitialLoading) {
     if (badge) badge.innerText = "...";
-    tbody.innerHTML = getDatabaseLoadingRowHtml(6, "กำลังโหลดรายการยืมอุปกรณ์จากฐานข้อมูล...");
+    tbody.innerHTML = getDatabaseLoadingRowHtml(colSpan, isHistory ? "กำลังโหลดประวัติการยืม-คืนอุปกรณ์ของฝ่าย..." : "กำลังโหลดรายการยืมอุปกรณ์จากฐานข้อมูล...");
     return;
   }
 
   const user = state.currentUser;
   const q = (document.getElementById("searchMyBorrowsInput")?.value || "").toLowerCase().trim();
+  const statusFilter = isHistory ? (document.getElementById("myBorrowsStatusFilter")?.value || "").trim() : "";
   const uEmail = normalizeEmailDomainTypos(user?.email || "").toLowerCase().trim();
   const uName = (user?.name || "").trim();
   const uDept = getCurrentUserEffectiveDept(user);
 
   const subtextEl = document.getElementById("myBorrowsDeptSubtext");
   if (subtextEl) {
-    subtextEl.innerHTML = uDept
-      ? `แสดงรายการอุปกรณ์ที่คุณและเพื่อนร่วมสังกัด <b class="text-tcc-700">${uDept}</b> จอง/ยืมไว้ เพื่อช่วยกันติดตามการรับของและกำหนดส่งคืน`
-      : `ตรวจสอบกำหนดส่งคืนและติดตามรายการจอง/ยืมของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน`;
+    if (isHistory) {
+      subtextEl.innerHTML = uDept
+        ? `ประวัติการยืม-คืนอุปกรณ์ทั้งหมดของคุณและเพื่อนร่วมสังกัด <b class="text-tcc-700">${escapeHtml(uDept)}</b> (รวมรายการที่คืนแล้ว ยกเลิก และหมดอายุ)`
+        : `ประวัติการยืม-คืนอุปกรณ์ทั้งหมดของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน`;
+    } else {
+      subtextEl.innerHTML = uDept
+        ? `แสดงรายการอุปกรณ์ที่คุณและเพื่อนร่วมสังกัด <b class="text-tcc-700">${escapeHtml(uDept)}</b> จอง/ยืมไว้ เพื่อช่วยกันติดตามการรับของและกำหนดส่งคืน`
+        : `ตรวจสอบกำหนดส่งคืนและติดตามรายการจอง/ยืมของคุณและเพื่อนร่วมฝ่าย/แผนกเดียวกัน`;
+    }
   }
 
-  const myBorrows = state.activeBorrows.filter(b => {
+  const belongsToUserOrDept = (b) => {
+    if (!user) return false;
     const contact = normalizeEmailDomainTypos(b.borrower_contact || "").toLowerCase();
     const bName = String(b.borrower_name || "");
     const bDept = String(b.borrower_dept || "").trim();
-    const isMine = !!user && ((uEmail && contact.includes(uEmail)) || (uName && bName.includes(uName)));
-    const isSameDept = !!user && !!uDept && isSameDepartmentName(uDept, bDept);
+    const isMine = (uEmail && contact.includes(uEmail)) || (uName && bName.includes(uName));
+    const isSameDept = !!uDept && isSameDepartmentName(uDept, bDept);
+    return isMine || isSameDept;
+  };
+
+  const deptActiveList = (state.activeBorrows || []).filter(belongsToUserOrDept);
+  const deptHistoryList = (state.allLogs || []).filter(belongsToUserOrDept);
+
+  if (badge) badge.innerText = deptActiveList.length;
+  if (activeCountEl) activeCountEl.innerText = deptActiveList.length;
+  if (historyCountEl) historyCountEl.innerText = deptHistoryList.length;
+
+  const sourceList = isHistory ? deptHistoryList : deptActiveList;
+  const rowsToShow = sourceList.filter(b => {
+    if (statusFilter && String(b.trans_status || "") !== statusFilter) return false;
+    if (!q) return true;
     const tid = String(b.trans_id || "").toLowerCase();
     const iid = String(b.item_id || "").toLowerCase();
     const itemObj = state.items.find(i => i.item_id === b.item_id);
     const iName = String(itemObj?.item_name || "").toLowerCase();
-    const bNameLower = bName.toLowerCase();
-    return (isMine || isSameDept) && (!q || tid.includes(q) || iid.includes(q) || iName.includes(q) || bNameLower.includes(q));
+    const bNameLower = String(b.borrower_name || "").toLowerCase();
+    const notesLower = String(b.notes || "").toLowerCase();
+    return tid.includes(q) || iid.includes(q) || iName.includes(q) || bNameLower.includes(q) || notesLower.includes(q);
   });
 
-  if (badge) badge.innerText = myBorrows.length;
-  if (myBorrows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการจองหรือยืมของคุณในฝ่าย/แผนกเดียวกันในขณะนี้ 🎉</td></tr>';
+  if (isHistory) {
+    rowsToShow.sort((a, b) => String(b.trans_id || "").localeCompare(String(a.trans_id || "")));
+  }
+
+  if (rowsToShow.length === 0) {
+    tbody.innerHTML = isHistory
+      ? `<tr><td colspan="${colSpan}" class="py-8 text-center text-slate-400 text-xs">ไม่พบประวัติการยืม-คืนอุปกรณ์ของฝ่าย/แผนกตามเงื่อนไขที่เลือก</td></tr>`
+      : `<tr><td colspan="${colSpan}" class="py-8 text-center text-slate-400 text-xs">ไม่พบรายการจองหรือยืมของคุณในฝ่าย/แผนกเดียวกันในขณะนี้ 🎉</td></tr>`;
     return;
   }
 
@@ -388,43 +457,66 @@ function renderMyBorrowsTable() {
   const expDays = getReservationExpiryDays();
   const isAdmin = user && (user.role === "admin" || user.role === "superadmin");
 
-  tbody.innerHTML = myBorrows.map(b => {
+  tbody.innerHTML = rowsToShow.map(b => {
     const item = state.items.find(i => i.item_id === b.item_id) || { item_id: b.item_id, item_name: b.item_id };
     const imgInfo = resolveItemImageInfo(item);
-    const isReserved = b.trans_status === "Reserved";
-    const isOverdue = !isReserved && b.expected_return && b.expected_return < today;
-    const contact = String(b.borrower_contact || "").toLowerCase();
+    const status = String(b.trans_status || "Borrowed");
+    const isReserved = status === "Reserved";
+    const isBorrowed = status === "Borrowed";
+    const isReturned = status === "Returned";
+    const isCancelled = status === "Cancelled";
+    const isExpired = status === "Expired";
+    const isOverdue = isBorrowed && b.expected_return && b.expected_return < today;
+    const contact = normalizeEmailDomainTypos(b.borrower_contact || "").toLowerCase();
     const bName = String(b.borrower_name || "");
     const isDirectMine = !!user && ((uEmail && contact.includes(uEmail)) || (uName && bName.includes(uName)));
     const ownerPill = isDirectMine
       ? `<span class="inline-block ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-tcc-50 text-tcc-700 border border-tcc-200">ของฉัน</span>`
       : `<span class="inline-block ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">ร่วมฝ่าย</span>`;
-    const statusCell = isReserved
-      ? `<div class="flex flex-col items-center gap-1.5">
+
+    let statusCell = "";
+    if (isReserved) {
+      statusCell = `<div class="flex flex-col items-center gap-1.5">
            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">จองแล้ว (รอรับของ)</span>
            ${expDays > 0 ? `<span class="text-[9px] text-slate-400">รับภายใน ${expDays} วัน</span>` : ''}
            ${(isDirectMine || isAdmin) ? `<button type="button" onclick="handleConfirmPickupItem('${escapeQuotes(b.trans_id)}', '${escapeQuotes(item.item_name)}', ${!isDirectMine && isAdmin})" class="px-2.5 py-1 rounded-lg bg-tcc-600 hover:bg-tcc-700 text-white font-bold text-[10px] shadow-2xs transition cursor-pointer whitespace-nowrap">✅ ยืนยันรับอุปกรณ์</button>` : ''}
-         </div>`
-      : (isOverdue
-        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">เกินกำหนด</span>'
-        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">กำลังยืม</span>');
+         </div>`;
+    } else if (isReturned) {
+      statusCell = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">คืนแล้ว</span>';
+    } else if (isCancelled) {
+      statusCell = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">ยกเลิก</span>';
+    } else if (isExpired) {
+      statusCell = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-200">หมดอายุ</span>';
+    } else if (isOverdue) {
+      statusCell = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">เกินกำหนด</span>';
+    } else {
+      statusCell = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">กำลังยืม</span>';
+    }
+
+    const actualReturnRaw = String(b.actual_return || "").trim();
+    const actualReturnDisplay = (isReturned || isCancelled || isExpired) && actualReturnRaw ? actualReturnRaw.split(" ")[0] : "-";
+    const actualReturnCell = isHistory
+      ? `<td class="py-3 px-4 text-xs font-mono ${isReturned ? 'text-emerald-700 font-semibold' : 'text-slate-500'}" title="${escapeQuotes(actualReturnRaw || '-')}">${escapeHtml(actualReturnDisplay)}</td>`
+      : "";
+
     return `
       <tr class="hover:bg-slate-50 transition">
-        <td class="py-3 px-4 font-mono font-medium text-xs text-slate-700">${b.trans_id}</td>
+        <td class="py-3 px-4 font-mono font-medium text-xs text-slate-700">${escapeHtml(b.trans_id)}</td>
         <td class="py-3 px-4">
           <div class="flex items-center gap-2.5">
             <div onclick="openItemImagePreview('${escapeQuotes(b.item_id)}')" title="คลิกเพื่อดูรูปตัวอย่างอุปกรณ์" class="w-11 h-8 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 cursor-pointer">
               <img src="${imgInfo.displaySrc}" alt="${escapeQuotes(item.item_name)}" data-err-step="0" class="w-full h-full object-cover" onerror="handleEquipmentImageError(this, '${escapeQuotes(imgInfo.driveFileId)}', '${imgInfo.fallbackSvg}');" />
             </div>
             <div>
-              <div class="font-bold text-slate-900">${item.item_name}</div>
-              <div class="text-[11px] text-slate-400 font-mono">[${b.item_id}]</div>
+              <div class="font-bold text-slate-900">${escapeHtml(item.item_name)}</div>
+              <div class="text-[11px] text-slate-400 font-mono">[${escapeHtml(b.item_id)}]</div>
             </div>
           </div>
         </td>
         <td class="py-3 px-4"><div class="font-medium text-slate-800">${escapeHtml(b.borrower_name)}${ownerPill}</div><div class="text-[11px] text-slate-500">${escapeHtml(b.borrower_dept)}</div></td>
-        <td class="py-3 px-4 text-xs">${b.borrow_date}</td>
-        <td class="py-3 px-4 text-xs font-semibold ${isOverdue ? 'text-rose-600' : 'text-slate-700'}">${b.expected_return}</td>
+        <td class="py-3 px-4 text-xs">${escapeHtml(b.borrow_date || "-")}</td>
+        <td class="py-3 px-4 text-xs font-semibold ${isOverdue ? 'text-rose-600' : 'text-slate-700'}">${escapeHtml(b.expected_return || "-")}</td>
+        ${actualReturnCell}
         <td class="py-3 px-4 text-center">${statusCell}</td>
       </tr>
     `;
